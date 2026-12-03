@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import Botao from './Botao';
@@ -276,7 +276,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
       {requerLogin ? <Botao titulo="Ir para o login e continuar" onPress={() => router.replace('/acesso/login')} /> : null}
       {aviso ? <Text style={estilos.aviso}>{aviso}</Text> : null}
-      {carregando ? <ActivityIndicator color={cores.dourado} size="large" /> : null}
+      {carregando ? <ActivityIndicator color={cores.cobalto} size="large" /> : null}
 
       {!carregando && !atendimento && erro && !requerLogin
         ? <Botao titulo="Tentar novamente" onPress={() => setTentativa((atual) => atual + 1)} />
@@ -308,7 +308,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
                   placeholder="Digite o nome ou CPF"
                   autoCapitalize="words"
                 />
-                {buscandoClientes ? <ActivityIndicator color={cores.dourado} /> : null}
+                {buscandoClientes ? <ActivityIndicator color={cores.cobalto} /> : null}
                 {buscaAtual && buscaAtual.clientes.length > 0 ? (
                   <View style={estilos.dropdown}>
                     {buscaAtual.clientes.map((resultado) => (
@@ -428,31 +428,31 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 850, alignSelf: 'center', padding: 20, paddingBottom: 55, gap: 16 },
   cabecalho: { gap: 6, paddingVertical: 8 },
-  marca: { color: cores.dourado, fontSize: 11, fontWeight: '800', letterSpacing: 2 },
-  titulo: { color: cores.marinho, fontSize: 27, fontWeight: '800' },
+  marca: { color: cores.cobalto, fontSize: 11, fontWeight: '800', letterSpacing: 2 },
+  titulo: { color: cores.marinho, fontSize: 27, fontWeight: '800', fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
   subtitulo: { color: cores.textoSuave, fontSize: 14, lineHeight: 21 },
   secao: { color: cores.marinho, fontSize: 18, fontWeight: '700' },
   rotulo: { color: cores.marinho, fontSize: 16, fontWeight: '700' },
   nome: { color: cores.marinho, fontSize: 15, fontWeight: '700' },
   suave: { color: cores.textoSuave, fontSize: 13, lineHeight: 20 },
-  link: { color: cores.dourado, fontWeight: '700', fontSize: 14 },
+  link: { color: cores.cobalto, fontWeight: '700', fontSize: 14 },
   grupo: { gap: 12, borderTopColor: cores.borda, borderTopWidth: 1, marginTop: 6, paddingTop: 14 },
   selecionado: { borderRadius: raio.campo, backgroundColor: cores.fundo, padding: 14, gap: 6 },
   dropdown: { maxHeight: 260, borderWidth: 1, borderColor: cores.borda, borderRadius: raio.campo, overflow: 'hidden', backgroundColor: cores.branco },
   opcaoCliente: { padding: 12, gap: 3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: cores.borda },
   avisoServicos: { gap: 12, padding: 14, borderRadius: raio.campo, backgroundColor: cores.avisoFundo },
   opcaoServico: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: cores.borda, borderRadius: raio.campo, padding: 14 },
-  opcaoSelecionada: { borderColor: cores.dourado, backgroundColor: cores.avisoFundo },
+  opcaoSelecionada: { borderColor: cores.cobalto, backgroundColor: cores.avisoFundo },
   checkbox: { height: 23, width: 23, borderWidth: 1, borderColor: cores.borda, borderRadius: 6, backgroundColor: cores.branco, alignItems: 'center', justifyContent: 'center' },
   checkboxDesabilitado: { backgroundColor: cores.fundo },
-  checkboxMarcado: { backgroundColor: cores.dourado, borderColor: cores.dourado },
+  checkboxMarcado: { backgroundColor: cores.cobalto, borderColor: cores.cobalto },
   checkTexto: { color: cores.marinho, fontWeight: '700', fontSize: 13 },
   valor: { color: cores.marinho, fontSize: 15, fontWeight: '700' },
-  valorDestaque: { color: cores.dourado, fontSize: 23, fontWeight: '800' },
+  valorDestaque: { color: cores.cobalto, fontSize: 23, fontWeight: '800' },
   total: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   formas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   forma: { flex: 1, minWidth: 90, borderWidth: 1, borderColor: cores.borda, paddingVertical: 13, paddingHorizontal: 10, borderRadius: raio.campo, alignItems: 'center' },
-  formaAtiva: { backgroundColor: cores.marinho, borderColor: cores.dourado },
+  formaAtiva: { backgroundColor: cores.marinho, borderColor: cores.cobalto },
   faseDesabilitada: { opacity: 0.65 },
   formaTexto: { color: cores.textoSuave, fontWeight: '700' }, formaTextoAtiva: { color: cores.branco },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },

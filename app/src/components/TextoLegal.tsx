@@ -50,7 +50,7 @@ const estilos = StyleSheet.create({
     maxWidth: 720,
     alignSelf: 'center',
   },
-  voltar: { fontSize: 15, fontWeight: '600', color: cores.dourado },
+  voltar: { fontSize: 15, fontWeight: '600', color: cores.cobalto },
   titulo: { fontSize: 28, fontWeight: '700', color: cores.marinho },
   subtitulo: { fontSize: 17, fontWeight: '600', color: cores.marinho },
   paragrafo: { fontSize: 15, lineHeight: 22, color: cores.texto },

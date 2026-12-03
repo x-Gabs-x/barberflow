@@ -126,7 +126,7 @@ export default function Configuracoes() {
 const estilos = StyleSheet.create({
   titulo: { fontSize: 17, fontWeight: '600', color: cores.marinho },
   cartaoCodigo: { backgroundColor: cores.marinho, borderRadius: raio.card, padding: 20, gap: 8 },
-  codigo: { color: cores.dourado, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
+  codigo: { color: cores.cobalto, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },
   avisoErro: { backgroundColor: cores.erroFundo },

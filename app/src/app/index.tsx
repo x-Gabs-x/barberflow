@@ -133,7 +133,7 @@ const estilos = StyleSheet.create({
   },
   tituloDourado: {
     width: '100%',
-    color: '#C58B2B',
+    color: '#2457D6',
     fontFamily: 'cursive',
     fontStyle: 'italic',
     fontWeight: '800',
@@ -151,7 +151,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
-    backgroundColor: '#A96F26',
+    backgroundColor: '#2457D6',
   },
   botaoCadastro: { width: 210 },
   botaoPressionado: { opacity: 0.82, transform: [{ scale: 0.98 }] },

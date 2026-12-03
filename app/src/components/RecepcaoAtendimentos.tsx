@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import Botao from './Botao';
@@ -191,10 +191,10 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
           </ScrollView>
         ) : null}
       </View>
-      <View style={estilos.linha}><Text style={estilos.secao}>Atendimentos ({filtrados.length})</Text>{carregando ? <ActivityIndicator color={cores.dourado} /> : null}</View>
+      <View style={estilos.linha}><Text style={estilos.secao}>Atendimentos ({filtrados.length})</Text>{carregando ? <ActivityIndicator color={cores.cobalto} /> : null}</View>
       {!carregando && !filtrados.length ? <Card><Text style={estilos.suave}>{filtro === 'pendentes' ? 'Nenhum atendimento aguardando validação.' : 'Nenhum atendimento encontrado para este filtro.'}</Text></Card> : null}
       {filtrados.map((a) => (
-        <Card key={a.id} style={{ borderColor: selecionado === a.id ? cores.dourado : cores.borda }}>
+        <Card key={a.id} style={{ borderColor: selecionado === a.id ? cores.cobalto : cores.borda }}>
           <View style={estilos.linha}>
             <View style={{ flex: 1, gap: 5 }}>
               <Text style={estilos.nome}>{a.cliente?.nome_completo || 'Cliente não informado'}</Text>
@@ -274,15 +274,15 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 1100, alignSelf: 'center', padding: 20, paddingBottom: 64, gap: 16 },
   cabecalho: { gap: 8, paddingVertical: 8 },
-  marca: { color: cores.dourado, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
-  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho },
+  marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
+  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
   suave: { color: cores.textoSuave, fontSize: 13, lineHeight: 19 },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   linhaCentral: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 28 },
   seta: { borderRadius: raio.campo, backgroundColor: cores.fundo, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   setaTexto: { color: cores.marinho, fontSize: 29 },
   data: { fontSize: 18, color: cores.marinho, fontWeight: '700', textAlign: 'center' },
-  link: { color: cores.dourado, fontSize: 14, fontWeight: '700' },
+  link: { color: cores.cobalto, fontSize: 14, fontWeight: '700' },
   resumo: { gap: 12 }, resumoLargo: { flexDirection: 'row', flexWrap: 'wrap' },
   metrica: { flex: 1, minWidth: 185, backgroundColor: cores.branco, borderRadius: raio.card, borderWidth: 1, borderColor: cores.borda, padding: 18, gap: 8 },
   metricaTitulo: { color: cores.textoSuave, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
@@ -295,7 +295,7 @@ const estilos = StyleSheet.create({
   secao: { fontSize: 18, fontWeight: '700', color: cores.marinho },
   nome: { color: cores.marinho, fontSize: 16, fontWeight: '700' },
   texto: { color: cores.marinho, fontSize: 14 },
-  valor: { color: cores.dourado, fontSize: 19, fontWeight: '800' },
+  valor: { color: cores.cobalto, fontSize: 19, fontWeight: '800' },
   estado: { fontSize: 12, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, overflow: 'hidden', alignSelf: 'flex-start' },
   pendente: { backgroundColor: cores.avisoFundo, color: cores.aviso },
   rejeitado: { backgroundColor: cores.erroFundo, color: cores.erro },

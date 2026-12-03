@@ -126,7 +126,7 @@ export default function TelaLogin() {
                 erro={erros.senha}
               />
               {mensagemErro ? <Text accessibilityRole="alert" style={estilos.erroGeral}>{erros.geral ?? mensagemErro}</Text> : null}
-              <Botao titulo={carregando ? 'Entrando…' : 'Entrar'} onPress={entrar} desabilitado={carregando} />
+              <Botao titulo={carregando ? 'Entrando…' : 'Entrar'} onPress={entrar} desabilitado={carregando} corPrincipal={cores.dourado} corTextoPrincipal={cores.marinho} />
               <View style={estilos.rodape}>
                 <Text style={estilos.textoRodape}>Ainda não tem conta?</Text>
                 <Pressable onPress={() => router.push('/acesso/cadastro')} accessibilityRole="link">

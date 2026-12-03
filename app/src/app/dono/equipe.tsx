@@ -1,5 +1,5 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Botao from '../../components/Botao';
 import Card from '../../components/Card';
 import SeloStatus from '../../components/SeloStatus';
@@ -26,8 +26,8 @@ function iniciais(nome: string) {
 function Cabecalho({ membro, status }: { membro: Membro; status: 'ativo' | 'aguardando' }) {
   return (
     <View style={estilos.linha}>
-      <View style={estilos.avatar}>
-        <Text style={estilos.avatarTexto}>{iniciais(membro.usuario.nome_completo)}</Text>
+      <View style={[estilos.avatar, Platform.OS === 'web' && estilos.avatarWeb]}>
+        <Text style={[estilos.avatarTexto, Platform.OS === 'web' && estilos.avatarTextoWeb]}>{iniciais(membro.usuario.nome_completo)}</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={estilos.nome}>{membro.usuario.nome_completo}</Text>
@@ -169,7 +169,9 @@ const estilos = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, backgroundColor: cores.marinho,
     alignItems: 'center', justifyContent: 'center',
   },
-  avatarTexto: { color: cores.dourado, fontWeight: '700', fontSize: 16 },
+  avatarWeb: { backgroundColor: '#F1F5FA', borderWidth: 1, borderColor: '#DCE5EF' },
+  avatarTexto: { color: cores.cobalto, fontWeight: '700', fontSize: 16 },
+  avatarTextoWeb: { color: cores.cobalto },
   nome: { fontSize: 17, fontWeight: '600', color: cores.texto },
   suave: { fontSize: 14, color: cores.textoSuave },
   aviso: { padding: 12, borderRadius: 12 },

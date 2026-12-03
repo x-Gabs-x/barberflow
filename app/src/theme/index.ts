@@ -1,6 +1,12 @@
 export const cores = {
   marinho: '#121A26',
-  azul: '#1B2B45',
+  azul: '#244FB8',
+  cobalto: '#2457D6',
+  royal: '#4169E1',
+  ciano: '#16BFD2',
+  piscina: '#35C6C8',
+  preto: '#080B10',
+  // Mantido para a tela de login, que ficará como está nesta etapa.
   dourado: '#C58B2B',
   fundo: '#F2F4F7',
   branco: '#FFFFFF',

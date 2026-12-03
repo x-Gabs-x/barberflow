@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Botao from './Botao';
 import Card from './Card';
@@ -95,7 +95,7 @@ export default function AgendaParte3({ perfil }: Props) {
       </View>
 
       {emAndamento && (filtro === 'todos' || filtro === emAndamento.barbeiro.id) ? (
-        <Card style={{ borderColor: cores.dourado, borderWidth: 2 }}>
+        <Card style={{ borderColor: cores.cobalto, borderWidth: 2 }}>
           <View style={estilos.linha}><Text style={estilos.rotulo}>● EM ANDAMENTO</Text><Text style={estilos.suave}>Iniciado às {horaLocal(emAndamento.inicio)}</Text></View>
           <Text style={estilos.nome}>{emAndamento.cliente?.nome_completo || 'Cliente ainda não selecionado'}</Text>
           <Botao titulo="Continuar meu atendimento" onPress={() => abrir(emAndamento.id)} />
@@ -104,7 +104,7 @@ export default function AgendaParte3({ perfil }: Props) {
 
       <View style={estilos.linha}>
         <Text style={estilos.secao}>Atendimentos do dia</Text>
-        {carregando ? <ActivityIndicator color={cores.dourado} /> : null}
+        {carregando ? <ActivityIndicator color={cores.cobalto} /> : null}
       </View>
       {!carregando && !filtrados.length ? (
         <Card><Text style={estilos.vazio}>Nenhum atendimento registrado nesta data.</Text><Text style={estilos.suave}>Inicie um atendimento para ele aparecer na agenda.</Text></Card>
@@ -138,8 +138,8 @@ const estilos = StyleSheet.create({
   fundo: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 1080, alignSelf: 'center', padding: 20, gap: 18, paddingBottom: 48 },
   cabecalho: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, paddingVertical: 8 },
-  marca: { color: cores.dourado, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
-  titulo: { fontSize: 27, fontWeight: '800', color: cores.marinho },
+  marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
+  titulo: { fontSize: 27, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
   subtitulo: { fontSize: 14, color: cores.textoSuave },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, justifyContent: 'space-between' },
   linhaCentral: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 26 },
@@ -147,7 +147,7 @@ const estilos = StyleSheet.create({
   botaoSeta: { color: cores.marinho, fontWeight: '600', fontSize: 28 },
   data: { color: cores.marinho, fontSize: 18, fontWeight: '700', textAlign: 'center' },
   suave: { color: cores.textoSuave, fontSize: 12 },
-  link: { color: cores.dourado, fontWeight: '700', fontSize: 14 },
+  link: { color: cores.cobalto, fontWeight: '700', fontSize: 14 },
   grupo: { gap: 8 }, rotulo: { color: cores.marinho, fontWeight: '700', fontSize: 13 },
   filtros: { flexDirection: 'row', gap: 8 },
   pilula: { borderColor: cores.borda, borderWidth: 1, borderRadius: 24, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: cores.branco },

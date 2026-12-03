@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Redirect, Tabs, useRouter } from 'expo-router';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { NotificacaoAtendimento, notificacoesApi } from '../api/notificacoes';
 import { dataLocal, mensagemErro } from '../api/parte3';
@@ -28,8 +28,10 @@ export default function NavegacaoOperacional({ perfil, children }: { perfil: Per
 
 function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { sair } = useSessao();
   const { width } = useWindowDimensions();
+  const layoutWeb = Platform.OS === 'web' && width >= 900;
   const [notificacoes, setNotificacoes] = useState<NotificacaoAtendimento[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
   const [deslocamento, setDeslocamento] = useState(0);
@@ -93,6 +95,18 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
     await sair();
     router.replace('/acesso/login');
   }
+
+  const navegacaoPorPerfil = {
+    dono: [
+      { titulo: 'Agenda', rota: '/dono/agenda' },
+      { titulo: 'Fechamento', rota: '/dono/fechamento' },
+      { titulo: 'Barbeiros', rota: '/dono/equipe' },
+      { titulo: 'Serviços', rota: '/dono/servicos' },
+      { titulo: 'Configurações', rota: '/dono/configuracoes' },
+    ],
+    parceiro: [{ titulo: 'Agenda', rota: '/parceiro/agenda' }],
+    recepcao: [{ titulo: 'Atendimentos', rota: '/recepcao/atendimentos' }],
+  }[perfil];
 
   async function abrirNotificacao(notificacao: NotificacaoAtendimento) {
     setSinoAberto(false);
@@ -160,13 +174,65 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   }
 
   return (
-    <View style={estilos.tela}>
+    <View style={[estilos.tela, layoutWeb && estilos.telaWeb]}>
+      {layoutWeb ? (
+        <View style={estilos.menuLateral}>
+          <View style={estilos.marcaMenu}>
+            <View style={estilos.seloMarca}><Text style={estilos.seloMarcaTexto}>BF</Text></View>
+            <View>
+              <Text style={estilos.nomeBarbearia}>BARBERFLOW</Text>
+              <Text style={estilos.subtituloMarca}>GESTÃO OPERACIONAL</Text>
+            </View>
+          </View>
+          <View style={estilos.itensMenu}>
+            {navegacaoPorPerfil.map((item) => {
+              const ativo = pathname === item.rota || pathname.startsWith(`${item.rota}/`);
+              return (
+                <Pressable
+                  key={item.rota}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: ativo }}
+                  onPress={() => router.navigate(item.rota as never)}
+                  style={[estilos.itemMenu, ativo && estilos.itemMenuAtivo]}
+                >
+                  <Text style={[estilos.textoMenu, ativo && estilos.textoMenuAtivo]}>{item.titulo}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={estilos.rodapeMenu}>
+            <View style={estilos.perfilMenu}>
+              <View style={estilos.avatarPerfil}><Text style={estilos.avatarPerfilTexto}>{perfil === 'dono' ? 'D' : perfil === 'parceiro' ? 'P' : 'R'}</Text></View>
+              <View style={estilos.dadosPerfil}>
+                <Text style={estilos.rotuloPerfil}>PERFIL</Text>
+                <Text style={estilos.nomePerfil}>{perfil === 'dono' ? 'Dono' : perfil === 'parceiro' ? 'Parceiro' : 'Recepção'}</Text>
+              </View>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Sair da conta" onPress={() => { void encerrarSessao(); }} style={estilos.botaoSairWeb}>
+              <Text style={estilos.botaoSairTextoWeb}>Sair</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      <View style={[estilos.conteudo, layoutWeb && estilos.conteudoWeb]}>
+      {layoutWeb ? (
+        <View style={estilos.cabecalhoWeb}>
+          <View style={estilos.acoesCabecalho}>
+            {perfil !== 'recepcao' ? <Pressable accessibilityRole="button" accessibilityLabel="Novo atendimento" onPress={novoAtendimento} style={estilos.botaoNovo}><Text style={estilos.botaoNovoTexto}>+ Novo atendimento</Text></Pressable> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Notificações, ${naoLidas} não lidas`} accessibilityState={{ expanded: sinoAberto }} onPress={() => setSinoAberto((aberto) => !aberto)} style={[estilos.sino, naoLidas > 0 && estilos.sinoDestacado]}>
+              <SymbolView name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }} size={23} tintColor={naoLidas > 0 ? cores.branco : cores.marinho} fallback={<Text style={estilos.sinoFallback}>🔔</Text>} />
+              {naoLidas > 0 ? <View style={estilos.sinoContador}><Text style={estilos.sinoContadorTexto}>{naoLidas > 99 ? '99+' : naoLidas}</Text></View> : null}
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <Tabs
         screenOptions={{
+          headerShown: !layoutWeb,
           headerStyle: { backgroundColor: cores.marinho },
           headerTintColor: cores.branco,
-          tabBarStyle: { backgroundColor: cores.marinho },
-          tabBarActiveTintColor: cores.dourado,
+          tabBarStyle: layoutWeb ? { display: 'none' } : { backgroundColor: cores.marinho },
+          tabBarActiveTintColor: cores.cobalto,
           tabBarInactiveTintColor: '#B9C2D0',
           headerRight: () => (
             <View style={estilos.acoesCabecalho}>
@@ -227,21 +293,46 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           )}
         </View>
       ) : null}
+      </View>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
   tela: { flex: 1 },
+  telaWeb: { flexDirection: 'row', backgroundColor: '#E9EEF5', minHeight: '100vh' as any },
+  menuLateral: { width: 252, flexShrink: 0, backgroundColor: cores.marinho, paddingTop: 28, paddingHorizontal: 18, paddingBottom: 18, minHeight: '100vh' as any, flexDirection: 'column' },
+  marcaMenu: { flexDirection: 'row', alignItems: 'center', gap: 11, marginHorizontal: 4, marginBottom: 34 },
+  seloMarca: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.cobalto },
+  seloMarcaTexto: { color: cores.branco, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 },
+  nomeBarbearia: { color: cores.branco, fontSize: 17, fontWeight: '900', letterSpacing: 0.6, fontFamily: 'Roboto Condensed' },
+  subtituloMarca: { color: '#8793A4', fontSize: 9, fontWeight: '700', letterSpacing: 1.15, marginTop: 3 },
+  itensMenu: { gap: 8 },
+  itemMenu: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 11, borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  itemMenuAtivo: { backgroundColor: '#1D3150', borderLeftColor: cores.cobalto },
+  textoMenu: { color: '#D4DCE7', fontSize: 16, fontWeight: '600' },
+  textoMenuAtivo: { color: cores.branco, fontWeight: '700' },
+  rodapeMenu: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' as any, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#2C3747' },
+  perfilMenu: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatarPerfil: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#26364D' },
+  avatarPerfilTexto: { color: cores.branco, fontSize: 15, fontWeight: '800' },
+  dadosPerfil: { flex: 1, minWidth: 0 },
+  rotuloPerfil: { color: '#B7C3D2', fontSize: 10, fontWeight: '700', letterSpacing: 0.8 },
+  nomePerfil: { color: cores.branco, fontSize: 15, fontWeight: '700', marginTop: 2 },
+  conteudo: { flex: 1, minWidth: 0 },
+  conteudoWeb: { minHeight: '100vh' as any },
+  cabecalhoWeb: { height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 24 },
+  botaoSairWeb: { minHeight: 38, minWidth: 52, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: '#58677B', backgroundColor: '#1B2737' },
+  botaoSairTextoWeb: { color: '#F2F5F9', fontSize: 13, fontWeight: '700' },
   acoesCabecalho: { flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 12 },
-  botaoNovo: { backgroundColor: cores.dourado, borderRadius: raio.botao, minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
+  botaoNovo: { backgroundColor: cores.cobalto, borderRadius: raio.botao, minHeight: 36, justifyContent: 'center', paddingHorizontal: 12 },
   botaoNovoCompacto: { paddingHorizontal: 8 },
-  botaoNovoTexto: { color: cores.marinho, fontSize: 13, fontWeight: '700' },
+  botaoNovoTexto: { color: cores.branco, fontSize: 13, fontWeight: '700' },
   botaoNovoTextoCompacto: { fontSize: 11 },
   sino: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  botaoSair: { minHeight: 40, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: raio.botao, borderWidth: 1, borderColor: cores.dourado },
+  botaoSair: { minHeight: 40, minWidth: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: raio.botao, borderWidth: 1, borderColor: cores.cobalto },
   botaoSairTexto: { color: cores.branco, fontSize: 13, fontWeight: '700' },
-  sinoDestacado: { backgroundColor: cores.dourado },
+  sinoDestacado: { backgroundColor: cores.cobalto },
   sinoFallback: { fontSize: 22, color: cores.branco },
   sinoContador: { position: 'absolute', top: -5, right: -7, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: cores.erro, alignItems: 'center', justifyContent: 'center' },
   sinoContadorTexto: { color: cores.branco, fontSize: 11, fontWeight: '800' },
@@ -251,13 +342,13 @@ const estilos = StyleSheet.create({
   secao: { color: cores.marinho, fontSize: 20, fontWeight: '700' },
   rotulo: { color: cores.marinho, fontWeight: '700', fontSize: 13 },
   suave: { color: cores.textoSuave, fontSize: 12 },
-  link: { color: cores.dourado, fontWeight: '700', fontSize: 14 },
+  link: { color: cores.cobalto, fontWeight: '700', fontSize: 14 },
   erro: { color: cores.erro, backgroundColor: cores.erroFundo, padding: 12, borderRadius: raio.campo },
   listaNotificacoes: { maxHeight: 420 },
   listaRecentes: { maxHeight: 260 },
   fecharPainel: { color: cores.marinho, fontSize: 26, fontWeight: '600', paddingHorizontal: 8 },
   notificacao: { borderTopColor: cores.borda, borderTopWidth: 1, paddingTop: 10, marginTop: 8, gap: 5 },
-  notificacaoNova: { borderLeftWidth: 3, borderLeftColor: cores.dourado, paddingLeft: 10 },
+  notificacaoNova: { borderLeftWidth: 3, borderLeftColor: cores.cobalto, paddingLeft: 10 },
   notificacaoCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' },
   notificacaoTitulo: { color: cores.marinho, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   notificacaoData: { color: cores.textoSuave, fontSize: 11 },

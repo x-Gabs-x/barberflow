@@ -49,9 +49,9 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  marcada: { backgroundColor: cores.dourado, borderColor: cores.dourado },
+  marcada: { backgroundColor: cores.cobalto, borderColor: cores.cobalto },
   marca: { color: cores.branco, fontWeight: '700', fontSize: 15 },
   texto: { flex: 1, fontSize: 14, lineHeight: 20, color: cores.texto },
-  link: { color: cores.dourado, fontWeight: '600' },
+  link: { color: cores.cobalto, fontWeight: '600' },
   erro: { fontSize: 13, color: cores.erro },
 });

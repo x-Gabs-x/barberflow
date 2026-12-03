@@ -1,3 +1,4 @@
+import '../global.css';
 import { Stack } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SessaoProvider, useSessao } from '../context/SessaoContext';
@@ -23,6 +24,6 @@ function Navegador() {
 const estilos = StyleSheet.create({
   carregamento: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, backgroundColor: cores.fundo },
   texto: { color: cores.marinho, fontSize: 16, textAlign: 'center' },
-  botao: { backgroundColor: cores.dourado, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 8 },
+  botao: { backgroundColor: cores.cobalto, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 8 },
   botaoTexto: { color: cores.marinho, fontWeight: '700' },
 });

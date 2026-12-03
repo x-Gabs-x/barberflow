@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
@@ -115,7 +115,7 @@ export default function Tela() {
         </View>
       </Card>
 
-      {carregando ? <ActivityIndicator color={cores.dourado} /> : null}
+      {carregando ? <ActivityIndicator color={cores.cobalto} /> : null}
       {!carregando && resumo ? (
         <>
           {resumo.demonstracao ? <Text style={estilos.aviso}>Modo de teste: os dados não são persistidos no banco.</Text> : null}
@@ -252,15 +252,15 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 1000, alignSelf: 'center', padding: 20, paddingBottom: 64, gap: 16 },
   cabecalho: { gap: 8, paddingVertical: 8 },
-  marca: { color: cores.dourado, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
-  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho },
+  marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
+  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
   suave: { color: cores.textoSuave, fontSize: 13, lineHeight: 19 },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   dia: { flex: 1, alignItems: 'center', gap: 7 },
   seta: { borderRadius: raio.campo, backgroundColor: cores.fundo, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   setaTexto: { color: cores.marinho, fontSize: 29 },
   data: { fontSize: 18, color: cores.marinho, fontWeight: '700', textAlign: 'center' },
-  link: { color: cores.dourado, fontSize: 13, fontWeight: '700' },
+  link: { color: cores.cobalto, fontSize: 13, fontWeight: '700' },
   secao: { color: cores.marinho, fontSize: 18, fontWeight: '700' },
   rotulo: { color: cores.textoSuave, fontSize: 13, fontWeight: '600', marginTop: 16 },
   metricasFinanceiras: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },

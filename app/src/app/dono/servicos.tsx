@@ -138,7 +138,7 @@ export default function Servicos() {
 const estilos = StyleSheet.create({
   secao: { fontSize: 20, fontWeight: '700', color: cores.marinho, marginTop: 4 },
   titulo: { fontSize: 17, fontWeight: '600', color: cores.texto },
-  preco: { fontSize: 22, fontWeight: '700', color: cores.dourado, marginTop: 2 },
+  preco: { fontSize: 22, fontWeight: '700', color: cores.cobalto, marginTop: 2 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },

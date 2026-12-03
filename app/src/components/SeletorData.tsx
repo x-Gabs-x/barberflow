@@ -123,5 +123,5 @@ const estilos = StyleSheet.create({
   textoDia: { color: cores.texto, fontSize: 15 },
   textoDiaSelecionado: { color: cores.branco, fontWeight: '700' },
   cancelar: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 12 },
-  textoCancelar: { color: cores.dourado, fontWeight: '700' },
+  textoCancelar: { color: cores.cobalto, fontWeight: '700' },
 });
