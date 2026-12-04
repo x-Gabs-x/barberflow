@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
@@ -19,6 +19,8 @@ const pagamentos = [
 ] as const;
 
 export default function Tela() {
+  const { height } = useWindowDimensions();
+  const alturaLista = Math.min(520, height * 0.55);
   const [dia, setDia] = useState(dataLocal());
   const [resumo, setResumo] = useState<ResumoFechamento | null>(null);
   const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
@@ -175,53 +177,63 @@ export default function Tela() {
               <Pressable onPress={() => setVersao((atual) => atual + 1)}><Text style={estilos.link}>Atualizar</Text></Pressable>
             </View>
             <Text style={estilos.suave}>Toque em um atendimento para ver os serviços, valores e conferir o comprovante. Só entram no total os atendimentos validados.</Text>
-            {atendimentos.length === 0 ? <Text style={estilos.suave}>Nenhum atendimento registrado para este dia.</Text> : null}
-            {atendimentos.map((atendimento) => {
-              const aberto = atendimentoAberto === atendimento.id;
-              return (
-                <View key={atendimento.id} style={estilos.atendimento}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${aberto ? 'Fechar' : 'Ver'} atendimento de ${atendimento.cliente?.nome_completo || 'cliente não informado'}`}
-                    onPress={() => setAtendimentoAberto(aberto ? null : atendimento.id)}
-                    style={estilos.linha}
-                  >
-                    <View style={{ flex: 1, gap: 5 }}>
-                      <Text style={estilos.nome}>{atendimento.cliente?.nome_completo || 'Cliente não informado'}</Text>
-                      <Text style={estilos.suave}>{atendimento.barbeiro.nome_completo} · {horaLocal(atendimento.inicio)}{atendimento.fim ? `–${horaLocal(atendimento.fim)}` : ''}</Text>
-                      <Text style={[estilos.estado, atendimento.status === 'rejeitado' ? estilos.rejeitado : atendimento.status === 'validado_recepcao' || atendimento.status === 'validado_dono' ? estilos.confirmado : estilos.aberto]}>{statusNome(atendimento.status)}</Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 6 }}>
-                      <Text style={estilos.valor}>{dinheiro(atendimento.valor_total)}</Text>
-                      <Text style={atendimento.comprovante_anexado ? estilos.comprovanteOk : estilos.comprovanteFalta}>{atendimento.comprovante_anexado ? 'Comprovante anexado' : 'Sem comprovante'}</Text>
-                    </View>
-                  </Pressable>
-                  {aberto ? (
-                    <View style={estilos.detalhesAtendimento}>
-                      <Text style={estilos.nome}>Especificação do atendimento</Text>
-                      <Text style={estilos.suave}>Barbeiro: {atendimento.barbeiro.nome_completo}</Text>
-                      <Text style={estilos.suave}>Cliente: {atendimento.cliente?.nome_completo || 'Não informado'}{atendimento.cliente?.cpf ? ` · CPF ${atendimento.cliente.cpf}` : ''}</Text>
-                      {atendimento.servicos.map((servico, indice) => (
-                        <View key={`${servico.id}-${indice}`} style={estilos.linha}>
-                          <Text style={estilos.texto}>{servico.nome}</Text>
-                          <Text style={estilos.texto}>{dinheiro(servico.preco)}</Text>
+            {atendimentos.length === 0 ? (
+              <Text style={estilos.suave}>Nenhum atendimento registrado para este dia.</Text>
+            ) : (
+              <ScrollView
+                key={dia}
+                style={[estilos.listaAtendimentos, { maxHeight: alturaLista }]}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+              >
+                {atendimentos.map((atendimento) => {
+                  const aberto = atendimentoAberto === atendimento.id;
+                  return (
+                    <View key={atendimento.id} style={estilos.atendimento}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${aberto ? 'Fechar' : 'Ver'} atendimento de ${atendimento.cliente?.nome_completo || 'cliente não informado'}`}
+                        onPress={() => setAtendimentoAberto(aberto ? null : atendimento.id)}
+                        style={estilos.linha}
+                      >
+                        <View style={{ flex: 1, gap: 5 }}>
+                          <Text style={estilos.nome}>{atendimento.cliente?.nome_completo || 'Cliente não informado'}</Text>
+                          <Text style={estilos.suave}>{atendimento.barbeiro.nome_completo} · {horaLocal(atendimento.inicio)}{atendimento.fim ? `–${horaLocal(atendimento.fim)}` : ''}</Text>
+                          <Text style={[estilos.estado, atendimento.status === 'rejeitado' ? estilos.rejeitado : atendimento.status === 'validado_recepcao' || atendimento.status === 'validado_dono' ? estilos.confirmado : estilos.aberto]}>{statusNome(atendimento.status)}</Text>
                         </View>
-                      ))}
-                      <View style={estilos.linha}><Text style={estilos.nome}>Total</Text><Text style={estilos.valor}>{dinheiro(atendimento.valor_total)}</Text></View>
-                      <Text style={estilos.suave}>Pagamento:</Text>{detalhesPagamento(atendimento).map((p,i)=><Text key={i} style={estilos.suave}>{p}</Text>)}
-                      <Text style={estilos.suave}>Observações: {atendimento.observacoes || 'Nenhuma'}</Text>
-                      <Text style={estilos.suave}>Repasse: barbeiro {atendimento.escote_percentual ?? 0}% ({dinheiro(atendimento.valor_barbeiro)}) · barbearia {100 - (atendimento.escote_percentual ?? 0)}% ({dinheiro(atendimento.valor_barbearia)})</Text>
-                      <Text style={estilos.nome}>Conferência do comprovante</Text>
-                      {atendimento.comprovante_url ? (
-                        <Pressable onPress={() => Linking.openURL(atendimento.comprovante_url!)} accessibilityRole="link">
-                          <Text style={estilos.link}>Abrir comprovante para conferir ↗</Text>
-                        </Pressable>
-                      ) : <Text style={estilos.comprovanteFalta}>Nenhum comprovante foi anexado.</Text>}
+                        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                          <Text style={estilos.valor}>{dinheiro(atendimento.valor_total)}</Text>
+                          <Text style={atendimento.comprovante_anexado ? estilos.comprovanteOk : estilos.comprovanteFalta}>{atendimento.comprovante_anexado ? 'Comprovante anexado' : 'Sem comprovante'}</Text>
+                        </View>
+                      </Pressable>
+                      {aberto ? (
+                        <View style={estilos.detalhesAtendimento}>
+                          <Text style={estilos.nome}>Especificação do atendimento</Text>
+                          <Text style={estilos.suave}>Barbeiro: {atendimento.barbeiro.nome_completo}</Text>
+                          <Text style={estilos.suave}>Cliente: {atendimento.cliente?.nome_completo || 'Não informado'}{atendimento.cliente?.cpf ? ` · CPF ${atendimento.cliente.cpf}` : ''}</Text>
+                          {atendimento.servicos.map((servico, indice) => (
+                            <View key={`${servico.id}-${indice}`} style={estilos.linha}>
+                              <Text style={estilos.texto}>{servico.nome}</Text>
+                              <Text style={estilos.texto}>{dinheiro(servico.preco)}</Text>
+                            </View>
+                          ))}
+                          <View style={estilos.linha}><Text style={estilos.nome}>Total</Text><Text style={estilos.valor}>{dinheiro(atendimento.valor_total)}</Text></View>
+                          <Text style={estilos.suave}>Pagamento:</Text>{detalhesPagamento(atendimento).map((p,i)=><Text key={i} style={estilos.suave}>{p}</Text>)}
+                          <Text style={estilos.suave}>Observações: {atendimento.observacoes || 'Nenhuma'}</Text>
+                          <Text style={estilos.suave}>Repasse: barbeiro {atendimento.escote_percentual ?? 0}% ({dinheiro(atendimento.valor_barbeiro)}) · barbearia {100 - (atendimento.escote_percentual ?? 0)}% ({dinheiro(atendimento.valor_barbearia)})</Text>
+                          <Text style={estilos.nome}>Conferência do comprovante</Text>
+                          {atendimento.comprovante_url ? (
+                            <Pressable onPress={() => Linking.openURL(atendimento.comprovante_url!)} accessibilityRole="link">
+                              <Text style={estilos.link}>Abrir comprovante para conferir ↗</Text>
+                            </Pressable>
+                          ) : <Text style={estilos.comprovanteFalta}>Nenhum comprovante foi anexado.</Text>}
+                        </View>
+                      ) : null}
                     </View>
-                  ) : null}
-                </View>
-              );
-            })}
+                  );
+                })}
+              </ScrollView>
+            )}
           </Card>
 
           {resumo.status === 'aberto' ? (
@@ -278,6 +290,7 @@ const estilos = StyleSheet.create({
   aberto: { backgroundColor: cores.avisoFundo, color: cores.aviso },
   confirmado: { backgroundColor: cores.okFundo, color: cores.ok },
   rejeitado: { backgroundColor: cores.erroFundo, color: cores.erro },
+  listaAtendimentos: { flexGrow: 0 },
   atendimento: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, marginTop: 14, gap: 12 },
   detalhesAtendimento: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, gap: 10 },
   comprovanteOk: { color: cores.ok, fontSize: 12, fontWeight: '700' },

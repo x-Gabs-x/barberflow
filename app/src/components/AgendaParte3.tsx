@@ -30,7 +30,11 @@ export default function AgendaParte3({ perfil }: Props) {
   const descartePendente = useRef(false);
   const escopoDoRascunho = useRef<Awaited<ReturnType<typeof escopoRascunho>>>(null);
   const [versao, setVersao] = useState(0);
+  const [alturaVisivel, setAlturaVisivel] = useState(0);
+  const [alturaTopo, setAlturaTopo] = useState(0);
   const largura = width >= 720;
+  const { padding, paddingBottom, gap } = estilos.pagina;
+  const alturaLista = Math.max(200, alturaVisivel - alturaTopo - padding - paddingBottom - gap);
 
   useEffect(() => {
     if (diaSolicitado && encerrado) {
@@ -115,95 +119,112 @@ export default function AgendaParte3({ perfil }: Props) {
   }
 
   return (
-    <ScrollView style={estilos.fundo} contentContainerStyle={estilos.pagina} keyboardShouldPersistTaps="handled">
-      <View style={estilos.cabecalho}>
-        <View style={{ flex: 1, gap: 5 }}>
-          <Text style={estilos.marca}>BARBERFLOW  /  OPERAÇÃO</Text>
-          <Text style={estilos.titulo}>{perfil === 'dono' ? 'Agenda da barbearia' : 'Minha agenda'}</Text>
-          <Text style={estilos.subtitulo}>Acompanhe os atendimentos e organize o dia.</Text>
-        </View>
-      </View>
-
-      {agenda?.demonstracao ? <Text style={estilos.demo}>AMBIENTE DE TESTE · Os atendimentos ficam somente na memória e não são gravados no Supabase.</Text> : null}
-      {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
-      {ultimoEncerrado ? <Card style={{ borderColor: cores.cobalto }}>
-        <Text accessibilityRole="alert" style={estilos.nome}>Atendimento encerrado com sucesso.</Text>
-        <Text style={estilos.suave}>Total: {dinheiro(ultimoEncerrado.valor_total)}</Text>
-        {trocoEncerrado ? <><Text style={estilos.suave}>Valor recebido em dinheiro: {dinheiro(trocoEncerrado.recebido)}</Text><Text style={estilos.metricasNumero}>Troco: {dinheiro(trocoEncerrado.troco)}</Text></> : null}
-        <Pressable accessibilityRole="button" onPress={() => abrir(ultimoEncerrado.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>
-      </Card> : null}
-      <Card>
-        <View style={estilos.linha}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dia anterior" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, -1))}><Text style={estilos.botaoSeta}>‹</Text></Pressable>
-          <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
-            <Text style={estilos.data}>{diaPorExtenso(dia)}</Text>
-            <Text style={estilos.suave}>{agenda ? (agenda.hora_abertura && agenda.hora_fechamento ? `${agenda.hora_abertura} – ${agenda.hora_fechamento}` : 'Horário não cadastrado') : 'Carregando horários'}</Text>
+    <ScrollView
+      style={estilos.fundo}
+      contentContainerStyle={estilos.pagina}
+      keyboardShouldPersistTaps="handled"
+      onLayout={({ nativeEvent }) => setAlturaVisivel(nativeEvent.layout.height)}
+    >
+      <View style={estilos.topo} onLayout={({ nativeEvent }) => setAlturaTopo(nativeEvent.layout.height)}>
+        <View style={estilos.cabecalho}>
+          <View style={{ flex: 1, gap: 5 }}>
+            <Text style={estilos.marca}>BARBERFLOW  /  OPERAÇÃO</Text>
+            <Text style={estilos.titulo}>{perfil === 'dono' ? 'Agenda da barbearia' : 'Minha agenda'}</Text>
+            <Text style={estilos.subtitulo}>Acompanhe os atendimentos e organize o dia.</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Próximo dia" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, 1))}><Text style={estilos.botaoSeta}>›</Text></Pressable>
         </View>
-        <View style={estilos.linhaCentral}>
-          <Pressable onPress={() => { setDia(dataLocal()); setVersao((a) => a + 1); }}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
-          <Pressable onPress={() => setVersao((a) => a + 1)}><Text style={estilos.link}>Atualizar ↻</Text></Pressable>
-        </View>
-      </Card>
 
-      {perfil === 'dono' && equipeComAtendimentos.length > 0 ? (
-        <View style={estilos.grupo}>
-          <Text style={estilos.rotulo}>Filtrar por profissional</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filtros}>
-            {[{ id: 'todos', nome: 'Todos' }, ...equipeComAtendimentos.filter((m) => m.perfil !== 'recepcao' && m.status === 'ativo').map((m) => ({ id: m.usuario.id, nome: m.usuario.nome_completo }))].map((opcao) => (
-              <Pressable key={opcao.id} onPress={() => setFiltro(opcao.id)} style={[estilos.pilula, filtro === opcao.id && estilos.pilulaSelecionada]}>
-                <Text style={[estilos.pilulaTexto, filtro === opcao.id && estilos.pilulaTextoSelecionada]}>{opcao.nome}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      <View style={[estilos.resumo, largura && estilos.resumoLargo]}>
-        <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>ATENDIMENTOS</Text><Text style={estilos.metricasNumero}>{filtrados.length}</Text></View>
-        <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>CORTES ENCERRADOS</Text><Text style={estilos.metricasNumero}>{encerrados.length}</Text></View>
-        <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>TOTAL REGISTRADO</Text><Text style={estilos.metricasNumero}>{dinheiro(total)}</Text></View>
-      </View>
-
-      {emAndamento && (filtro === 'todos' || filtro === emAndamento.barbeiro.id) ? (
-        <Card style={{ borderColor: cores.cobalto, borderWidth: 2 }}>
-          <View style={estilos.linha}><Text style={estilos.rotulo}>● EM ANDAMENTO</Text><Text style={estilos.suave}>Iniciado às {horaLocal(emAndamento.inicio)}</Text></View>
-          <Text style={estilos.nome}>{emAndamento.cliente?.nome_completo || 'Cliente ainda não selecionado'}</Text>
-          {rascunhoId === emAndamento.id ? <Text style={estilos.suave}>Há um rascunho local com informações ainda não confirmadas.</Text> : null}
-          <Botao titulo={rascunhoId === emAndamento.id ? 'Continuar rascunho' : 'Continuar meu atendimento'} onPress={() => abrir(emAndamento.id)} desabilitado={descartando} />
-          {rascunhoId === emAndamento.id ? <Botao titulo={descartando?'Descartando…':'Descartar rascunho local'} variante="secundario" onPress={() => void descartarRascunho()} desabilitado={descartando} /> : null}
+        {agenda?.demonstracao ? <Text style={estilos.demo}>AMBIENTE DE TESTE · Os atendimentos ficam somente na memória e não são gravados no Supabase.</Text> : null}
+        {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
+        {ultimoEncerrado ? <Card style={{ borderColor: cores.cobalto }}>
+          <Text accessibilityRole="alert" style={estilos.nome}>Atendimento encerrado com sucesso.</Text>
+          <Text style={estilos.suave}>Total: {dinheiro(ultimoEncerrado.valor_total)}</Text>
+          {trocoEncerrado ? <><Text style={estilos.suave}>Valor recebido em dinheiro: {dinheiro(trocoEncerrado.recebido)}</Text><Text style={estilos.metricasNumero}>Troco: {dinheiro(trocoEncerrado.troco)}</Text></> : null}
+          <Pressable accessibilityRole="button" onPress={() => abrir(ultimoEncerrado.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>
+        </Card> : null}
+        <Card>
+          <View style={estilos.linha}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Dia anterior" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, -1))}><Text style={estilos.botaoSeta}>‹</Text></Pressable>
+            <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
+              <Text style={estilos.data}>{diaPorExtenso(dia)}</Text>
+              <Text style={estilos.suave}>{agenda ? (agenda.hora_abertura && agenda.hora_fechamento ? `${agenda.hora_abertura} – ${agenda.hora_fechamento}` : 'Horário não cadastrado') : 'Carregando horários'}</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Próximo dia" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, 1))}><Text style={estilos.botaoSeta}>›</Text></Pressable>
+          </View>
+          <View style={estilos.linhaCentral}>
+            <Pressable onPress={() => { setDia(dataLocal()); setVersao((a) => a + 1); }}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
+            <Pressable onPress={() => setVersao((a) => a + 1)}><Text style={estilos.link}>Atualizar ↻</Text></Pressable>
+          </View>
         </Card>
-      ) : null}
 
-      <View style={estilos.linha}>
-        <Text style={estilos.secao}>Atendimentos do dia</Text>
-        {carregando ? <ActivityIndicator color={cores.cobalto} /> : null}
+        {perfil === 'dono' && equipeComAtendimentos.length > 0 ? (
+          <View style={estilos.grupo}>
+            <Text style={estilos.rotulo}>Filtrar por profissional</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={estilos.filtros}>
+              {[{ id: 'todos', nome: 'Todos' }, ...equipeComAtendimentos.filter((m) => m.perfil !== 'recepcao' && m.status === 'ativo').map((m) => ({ id: m.usuario.id, nome: m.usuario.nome_completo }))].map((opcao) => (
+                <Pressable key={opcao.id} onPress={() => setFiltro(opcao.id)} style={[estilos.pilula, filtro === opcao.id && estilos.pilulaSelecionada]}>
+                  <Text style={[estilos.pilulaTexto, filtro === opcao.id && estilos.pilulaTextoSelecionada]}>{opcao.nome}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        <View style={[estilos.resumo, largura && estilos.resumoLargo]}>
+          <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>ATENDIMENTOS</Text><Text style={estilos.metricasNumero}>{filtrados.length}</Text></View>
+          <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>CORTES ENCERRADOS</Text><Text style={estilos.metricasNumero}>{encerrados.length}</Text></View>
+          <View style={estilos.metricas}><Text style={estilos.metricasRotulo}>TOTAL REGISTRADO</Text><Text style={estilos.metricasNumero}>{dinheiro(total)}</Text></View>
+        </View>
+
+        {emAndamento && (filtro === 'todos' || filtro === emAndamento.barbeiro.id) ? (
+          <Card style={{ borderColor: cores.cobalto, borderWidth: 2 }}>
+            <View style={estilos.linha}><Text style={estilos.rotulo}>● EM ANDAMENTO</Text><Text style={estilos.suave}>Iniciado às {horaLocal(emAndamento.inicio)}</Text></View>
+            <Text style={estilos.nome}>{emAndamento.cliente?.nome_completo || 'Cliente ainda não selecionado'}</Text>
+            {rascunhoId === emAndamento.id ? <Text style={estilos.suave}>Há um rascunho local com informações ainda não confirmadas.</Text> : null}
+            <Botao titulo={rascunhoId === emAndamento.id ? 'Continuar rascunho' : 'Continuar meu atendimento'} onPress={() => abrir(emAndamento.id)} desabilitado={descartando} />
+            {rascunhoId === emAndamento.id ? <Botao titulo={descartando?'Descartando…':'Descartar rascunho local'} variante="secundario" onPress={() => void descartarRascunho()} desabilitado={descartando} /> : null}
+          </Card>
+        ) : null}
+
+        <View style={estilos.linha}>
+          <Text style={estilos.secao}>Atendimentos do dia</Text>
+          {carregando ? <ActivityIndicator color={cores.cobalto} /> : null}
+        </View>
       </View>
       {!carregando && agendaAtual && !filtrados.length ? (
         <Card><Text style={estilos.vazio}>Nenhum atendimento registrado nesta data.</Text><Text style={estilos.suave}>Inicie um atendimento para ele aparecer na agenda.</Text></Card>
       ) : null}
-      {filtrados.map((a) => (
-        <Card key={a.id}>
-          <View style={estilos.linha}>
-            <View style={estilos.horario}><Text style={estilos.horarioTexto}>{horaLocal(a.inicio)}</Text>{dataLocal(new Date(a.inicio)) !== dia ? <Text style={estilos.horarioDetalhe}>{dataLocal(new Date(a.inicio)).split('-').reverse().join('/')}</Text> : null}<Text style={estilos.horarioDetalhe}>{a.fim ? horaLocal(a.fim) : 'em curso'}</Text></View>
-            <View style={{ flex: 1, gap: 5 }}>
-              <Text style={estilos.nome}>{a.cliente?.nome_completo || 'Cliente não informado'}</Text>
-              {perfil === 'dono' ? <Text style={estilos.suave}>Profissional: {a.barbeiro.nome_completo}</Text> : null}
-              <Text style={estilos.suave}>{a.servicos.length ? a.servicos.map((s) => s.nome).join(' + ') : 'Serviços não selecionados'}</Text>
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 7 }}><Text style={estilos.valor}>{dinheiro(a.valor_total)}</Text><Text style={estilos.status}>{statusNome(a.status)}</Text></View>
-          </View>
-          <View style={estilos.rodape}>
-            <Text style={estilos.suave}>{a.comprovante_anexado ? '✓ Comprovante anexado' : 'Sem comprovante'}</Text>
-            {a.status === 'em_andamento' && (perfil === 'parceiro' || a.id === agendaAtual?.em_andamento?.id) ? (
-              <Pressable onPress={() => abrir(a.id)}><Text style={estilos.link}>Continuar →</Text></Pressable>
-            ) : a.status !== 'em_andamento' ? (
-              <Pressable accessibilityRole="button" onPress={() => abrir(a.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>
-            ) : null}
-          </View>
-        </Card>
-      ))}
+      {filtrados.length > 0 ? (
+        <ScrollView
+          key={`${dia}:${filtro}`}
+          style={[estilos.lista, { maxHeight: alturaLista }]}
+          contentContainerStyle={estilos.itensLista}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
+          {filtrados.map((a) => (
+            <Card key={a.id}>
+              <View style={estilos.linha}>
+                <View style={estilos.horario}><Text style={estilos.horarioTexto}>{horaLocal(a.inicio)}</Text>{dataLocal(new Date(a.inicio)) !== dia ? <Text style={estilos.horarioDetalhe}>{dataLocal(new Date(a.inicio)).split('-').reverse().join('/')}</Text> : null}<Text style={estilos.horarioDetalhe}>{a.fim ? horaLocal(a.fim) : 'em curso'}</Text></View>
+                <View style={{ flex: 1, gap: 5 }}>
+                  <Text style={estilos.nome}>{a.cliente?.nome_completo || 'Cliente não informado'}</Text>
+                  {perfil === 'dono' ? <Text style={estilos.suave}>Profissional: {a.barbeiro.nome_completo}</Text> : null}
+                  <Text style={estilos.suave}>{a.servicos.length ? a.servicos.map((s) => s.nome).join(' + ') : 'Serviços não selecionados'}</Text>
+                </View>
+                <View style={{ alignItems: 'flex-end', gap: 7 }}><Text style={estilos.valor}>{dinheiro(a.valor_total)}</Text><Text style={estilos.status}>{statusNome(a.status)}</Text></View>
+              </View>
+              <View style={estilos.rodape}>
+                <Text style={estilos.suave}>{a.comprovante_anexado ? '✓ Comprovante anexado' : 'Sem comprovante'}</Text>
+                {a.status === 'em_andamento' && (perfil === 'parceiro' || a.id === agendaAtual?.em_andamento?.id) ? (
+                  <Pressable onPress={() => abrir(a.id)}><Text style={estilos.link}>Continuar →</Text></Pressable>
+                ) : a.status !== 'em_andamento' ? (
+                  <Pressable accessibilityRole="button" onPress={() => abrir(a.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>
+                ) : null}
+              </View>
+            </Card>
+          ))}
+        </ScrollView>
+      ) : null}
     </ScrollView>
   );
 }
@@ -211,6 +232,9 @@ export default function AgendaParte3({ perfil }: Props) {
 const estilos = StyleSheet.create({
   fundo: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 1080, alignSelf: 'center', padding: 20, gap: 18, paddingBottom: 48 },
+  topo: { gap: 18 },
+  lista: { flexGrow: 0, marginHorizontal: -6 },
+  itensLista: { gap: 18, paddingHorizontal: 6, paddingVertical: 4 },
   cabecalho: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, paddingVertical: 8 },
   marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
   titulo: { fontSize: 27, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
