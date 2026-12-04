@@ -12,11 +12,15 @@ type Perfil = 'dono' | 'parceiro' | 'recepcao';
 const DURACAO_NOTIFICACAO = 5 * 60 * 1000;
 const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
   agenda: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
-  fechamento: { ios: 'cashregister', android: 'point_of_sale', web: 'point_of_sale' },
+  fechamento: { ios: 'banknote', android: 'point_of_sale', web: 'point_of_sale' },
   equipe: { ios: 'person.2', android: 'groups', web: 'groups' },
   servicos: { ios: 'scissors', android: 'content_cut', web: 'content_cut' },
   configuracoes: { ios: 'gearshape', android: 'settings', web: 'settings' },
   atendimentos: { ios: 'list.clipboard', android: 'assignment', web: 'assignment' },
+};
+const LARGURAS_MINIMAS_ABAS: Partial<Record<string, number>> = {
+  fechamento: 75,
+  configuracoes: 85,
 };
 
 function dataHoraNotificacao(data: string) {
@@ -42,6 +46,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const { width, fontScale } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const layoutWeb = Platform.OS === 'web' && width >= 900;
+  const tamanhoRotuloAba = width < 360 ? 10 : 11;
   const alturaAbas = 64 + bottom + Math.ceil(16 * Math.max(0, fontScale - 1));
   const [notificacoes, setNotificacoes] = useState<NotificacaoAtendimento[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
@@ -244,7 +249,10 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           headerTintColor: cores.branco,
           tabBarStyle: layoutWeb ? { display: 'none' } : [estilos.barraAbas, { height: alturaAbas }],
           tabBarLabelPosition: layoutWeb ? undefined : 'below-icon',
-          tabBarLabelStyle: layoutWeb ? undefined : [estilos.rotuloAba, { fontSize: width < 360 ? 10 : 11 }],
+          tabBarLabelStyle: layoutWeb ? undefined : { fontSize: tamanhoRotuloAba, lineHeight: 16 },
+          tabBarItemStyle: layoutWeb ? undefined : {
+            minWidth: (LARGURAS_MINIMAS_ABAS[route.name] ?? 0) * tamanhoRotuloAba / 11,
+          },
           tabBarIcon: layoutWeb ? undefined : ({ color, size }) => {
             const nome = ICONES_ABAS[route.name];
             return nome ? <SymbolView name={nome} size={size} tintColor={color} aria-hidden /> : null;
@@ -318,7 +326,6 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
 const estilos = StyleSheet.create({
   tela: { flex: 1 },
   barraAbas: { backgroundColor: cores.marinho, borderTopColor: '#2C3747', flexShrink: 0, paddingTop: 4 },
-  rotuloAba: { lineHeight: 16, marginHorizontal: -5 },
   telaWeb: { flexDirection: 'row', backgroundColor: '#E9EEF5', minHeight: '100vh' as any },
   menuLateral: { width: 252, flexShrink: 0, backgroundColor: cores.marinho, paddingTop: 28, paddingHorizontal: 18, paddingBottom: 18, minHeight: '100vh' as any, flexDirection: 'column' },
   marcaMenu: { flexDirection: 'row', alignItems: 'center', gap: 11, marginHorizontal: 4, marginBottom: 34 },
