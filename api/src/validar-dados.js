@@ -40,6 +40,33 @@ const preco = z
     'Use no máximo 2 casas decimais'
   );
 
+// O banco usa UUID em produto e numeric(10,2) em valor_recebido.
+// Normalizar maiúsculas evita aceitar o mesmo UUID duas vezes.
+const produtoId = z.string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Identificador de produto inválido')
+  .transform((v) => v.toLowerCase());
+const produtosAtendimento = z.array(z.object({
+  produto_id: produtoId,
+  quantidade: z.number().int('Quantidade deve ser inteira').min(1, 'Mínimo de 1 unidade').max(99, 'Máximo de 99 unidades'),
+}).strict()).max(20, 'Máximo de 20 produtos')
+  .refine((itens) => new Set(itens.map((item) => item.produto_id)).size === itens.length,
+    'Selecione apenas produtos ativos desta barbearia, sem repetição.');
+const valorRecebido = z.number()
+  .min(0, 'O valor recebido não pode ser negativo')
+  .max(99999999.99, 'Valor recebido acima do limite')
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6,
+    'Use no máximo 2 casas decimais');
+
+const pagamentosAtendimento = z.array(z.object({
+  forma: z.enum(['dinheiro','pix','credito','debito','cartao']),
+  valor: valorRecebido.nullable(),
+  valor_recebido: valorRecebido.nullable().optional(),
+  parcelas: z.number().int().min(1).max(12).nullable().optional(),
+  nsu: z.string().trim().regex(/^[A-Za-z0-9]{1,30}$/).nullable().optional(),
+}).strict().refine(p => (p.forma === 'credito' ? p.parcelas != null : p.parcelas == null)
+  && (p.forma === 'dinheiro' ? p.nsu == null : p.valor_recebido == null), 'Confira os detalhes do pagamento.')).min(1).max(10)
+  .refine(ps => ps.length === 1 || ps.every(p => p.valor != null ? p.valor > 0 : p.forma === 'dinheiro' && p.valor_recebido != null && p.valor_recebido > 0), 'Informe o valor de cada pagamento.');
+
 const formaPagamento = z.enum(['dinheiro', 'pix', 'cartao']);
 
 const email = z
@@ -118,6 +145,6 @@ const nsu = z.string().trim().regex(/^[A-Za-z0-9]{1,30}$/, 'NSU inválido');
 module.exports = {
   z, cpf, texto, telefone, percentual, preco, formaPagamento,
   email, senha, codigo6, aceiteTermos, perfil, perfilEquipe, idBarbearia,
-  data, hora, idRota, dataHora, nsu,
+  data, hora, idRota, dataHora, nsu, produtosAtendimento, valorRecebido, pagamentosAtendimento,
   validar, cpfValido,
 };

@@ -3,17 +3,35 @@ import { api } from './cliente';
 export type Perfil = 'dono' | 'parceiro';
 export type StatusAtendimento = 'em_andamento' | 'registrado' | 'validado_recepcao' | 'validado_dono' | 'rejeitado';
 export type Servico = { id: string; nome: string; preco: number; ativo: boolean };
+// Catálogo ativo para seleção; os preços históricos vêm de ProdutoAtendimento.
+export type Produto = { id: string; nome: string; preco: number; ativo: boolean };
+export type ProdutoSelecionado = { produto_id: string; quantidade: number };
+export type ProdutoAtendimento = {
+  produto_id: string | null;
+  nome: string;
+  quantidade: number;
+  preco_unitario: number;
+};
 export type Pessoa = { id: string; nome_completo: string; cpf?: string; telefone?: string | null };
+export type FormaDetalhada = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'cartao';
+export type PagamentoDetalhado = { forma: FormaDetalhada; valor: number | null; valor_recebido?: number | null; parcelas?: number | null; nsu?: string | null };
 export type Atendimento = {
   id: string;
+  revisao?: string;
   barbeiro: Pessoa;
   cliente: Pessoa | null;
   inicio: string;
   fim: string | null;
   servicos: { id: string; nome: string; preco: number }[];
+  produtos: ProdutoAtendimento[];
+  valor_servicos: number;
+  valor_produtos: number;
   valor_total: number;
+  valor_recebido: number | null;
+  troco: number | null;
   observacoes: string;
-  forma_pagamento: 'dinheiro' | 'pix' | 'cartao' | null;
+  forma_pagamento: 'dinheiro' | 'pix' | 'cartao' | 'misto' | null;
+  pagamentos?: PagamentoDetalhado[];
   nsu: string | null;
   comprovante_url: string | null;
   comprovante_anexado: boolean;
@@ -26,8 +44,8 @@ export type Atendimento = {
 };
 export type AgendaDia = {
   data: string;
-  hora_abertura: string;
-  hora_fechamento: string;
+  hora_abertura: string | null;
+  hora_fechamento: string | null;
   em_andamento: Atendimento | null;
   atendimentos: Atendimento[];
   demonstracao?: boolean;
@@ -37,6 +55,11 @@ export type MembroEquipe = { id: string; usuario: Pessoa; perfil: 'dono' | 'parc
 export type EditarAtendimento = {
   cliente_id?: string | null;
   servicos?: string[];
+  // Ausente/null mantém a seleção; [] remove todos os produtos.
+  produtos?: ProdutoSelecionado[] | null;
+  // Utilizado no encerramento ou na correção de registrado em dinheiro; o banco calcula o troco.
+  pagamentos?: PagamentoDetalhado[];
+  valor_recebido?: number | null;
   observacoes?: string | null;
   forma_pagamento?: 'dinheiro' | 'pix' | 'cartao' | null;
   nsu?: string | null;
@@ -48,6 +71,7 @@ export const parte3Api = {
   salvar: (id: string, dados: EditarAtendimento) => api.patch<Atendimento>(`/atendimentos/${encodeURIComponent(id)}`, dados),
   encerrar: (id: string, dados: EditarAtendimento) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/encerrar`, dados),
   servicos: () => api.get<Servico[]>('/servicos'),
+  produtos: () => api.get<Produto[]>('/produtos'),
   equipe: () => api.get<MembroEquipe[]>('/equipe'),
   buscarCliente: (consulta: string) => api.get<Cliente[]>(`/clientes?q=${encodeURIComponent(consulta)}`),
   cadastrarCliente: (dados: { cpf: string; nome_completo: string; telefone?: string }) => api.post<Cliente>('/clientes', dados),
@@ -56,10 +80,14 @@ export function dinheiro(valor: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(valor);
 }
 export function horaLocal(data: string) {
-  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Fortaleza' }).format(new Date(data));
+  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(new Date(data));
 }
 export function dataLocal(data: Date = new Date()) {
   return data.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+}
+// Mesma referência da agenda operacional no servidor.
+export function diaDoAtendimento(atendimento: Pick<Atendimento, 'inicio' | 'fim'>) {
+  return dataLocal(new Date(atendimento.fim ?? atendimento.inicio));
 }
 export function mudarDia(dia: string, deslocamento: number) {
   const valor = new Date(`${dia}T12:00:00Z`);

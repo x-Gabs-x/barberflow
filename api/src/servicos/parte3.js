@@ -3,7 +3,7 @@ const supabase = require('../supabase');
 
 const FUSO_PADRAO = 'America/Sao_Paulo';
 const OFFSET_PADRAO = '-03:00';
-const campos = 'id,estabelecimento_id,barbeiro_id,cliente_id,inicio,fim,observacoes,forma_pagamento,nsu,escote_percentual,valor_total,valor_barbeiro,valor_barbearia,status,justificativa_rejeicao,barbeiro:usuario!atendimento_barbeiro_id_fkey(id,nome_completo),cliente:cliente!atendimento_cliente_id_fkey(id,nome_completo,cpf),servicos:servico_atendimento(id,servico_id,nome,preco),comprovantes:comprovante(id,caminho,criado_em)';
+const campos = 'id,revisao,estabelecimento_id,barbeiro_id,cliente_id,inicio,fim,observacoes,forma_pagamento,pagamentos,nsu,escote_percentual,valor_servicos,valor_produtos,valor_total,valor_recebido,troco,valor_barbeiro,valor_barbearia,status,justificativa_rejeicao,barbeiro:usuario!atendimento_barbeiro_id_fkey(id,nome_completo),cliente:cliente!atendimento_cliente_id_fkey(id,nome_completo,cpf),servicos:servico_atendimento(id,servico_id,nome,preco),produtos:produto_atendimento(produto_id,nome,quantidade,preco_unitario),comprovantes:comprovante(id,caminho,criado_em,ativo)';
 
 class FalhaParte3 extends Error {
   constructor(status, codigo, mensagem) {
@@ -17,17 +17,23 @@ function conferirBanco(error) {
   if (!error) return;
   const codigo = String(error.message || '');
   const conhecidos = {
+    BF_REVISAO_DESATUALIZADA: [409, 'revisao_desatualizada', 'O atendimento foi alterado. Atualize os dados e confira novamente.'],
     BF_NAO_ENCONTRADO: [404, 'nao_encontrado', 'Atendimento não encontrado.'],
-    BF_ATENDIMENTO_FECHADO: [409, 'atendimento_fechado', 'Este atendimento não está mais em andamento.'],
+    BF_FORA_DO_HORARIO: [409, 'fora_do_horario', 'A barbearia está fechada neste horário.'],
+    BF_ATENDIMENTO_FECHADO: [409, 'atendimento_fechado', 'Este atendimento não está disponível para esta alteração.'],
     BF_VINCULO_INATIVO: [403, 'vinculo_inativo', 'Seu vínculo com esta barbearia não está ativo.'],
     BF_CLIENTE_INVALIDO: [400, 'cliente_invalido', 'Cliente não pertence a esta barbearia.'],
     BF_SERVICOS_INVALIDOS: [400, 'servicos_invalidos', 'Selecione apenas serviços ativos desta barbearia, sem repetição.'],
+    BF_PRODUTOS_INVALIDOS: [400, 'produtos_invalidos', 'Selecione apenas produtos ativos desta barbearia, sem repetição.'],
+    BF_VALOR_RECEBIDO_INSUFICIENTE: [400, 'valor_recebido_insuficiente', 'O valor recebido é menor que o total.'],
     BF_SERVICOS_SOBREPOSTOS: [400, 'servicos_sobrepostos', 'O combo já inclui um dos serviços selecionados.'],
     BF_CLIENTE_OBRIGATORIO: [400, 'cliente_obrigatorio', 'Selecione o cliente antes de encerrar.'],
     BF_SERVICOS_OBRIGATORIOS: [400, 'servicos_obrigatorios', 'Selecione pelo menos um serviço.'],
     BF_PAGAMENTO_OBRIGATORIO: [400, 'pagamento_obrigatorio', 'Informe a forma de pagamento.'],
     BF_ESCOTE_NAO_CONFIGURADO: [409, 'escote_nao_configurado', 'O escote deste barbeiro ainda não foi configurado pela barbearia.'],
     BF_FIM_INVALIDO: [400, 'fim_invalido', 'O término deve ser posterior ao início.'],
+    BF_PAGAMENTOS_INVALIDOS: [400, 'pagamentos_invalidos', 'Confira as formas, valores e parcelas do pagamento.'],
+    BF_PAGAMENTOS_TOTAL_DIVERGENTE: [400, 'pagamentos_total_divergente', 'A soma dos pagamentos deve ser igual ao total do atendimento.'],
     BF_PAGAMENTO_INVALIDO: [400, 'pagamento_invalido', 'Forma de pagamento inválida.'],
   };
   for (const [identificador, [status, chave, mensagem]] of Object.entries(conhecidos)) {
@@ -38,7 +44,7 @@ function conferirBanco(error) {
   if (error.code === '22P02') throw falha(400, 'identificador_invalido', 'Identificador inválido.');
   if (error.code === '23503') throw falha(400, 'referencia_invalida', 'Cliente ou serviço inválido.');
   if (error.code === '23514') throw falha(400, 'dados_invalidos', 'Confira os horários e informações do atendimento.');
-  if (error.code === 'PGRST202' || error.code === '42883') {
+  if (error.code === 'PGRST202' || error.code === '42883' || error.code === '42703' || error.code === 'PGRST204') {
     throw falha(503, 'migracao_pendente', 'A atualização SQL da API ainda não foi aplicada no Supabase.');
   }
   console.error('Parte 3 / Supabase:', error);
@@ -52,22 +58,29 @@ function periodoDoDia(dia) {
   proximo.setUTCDate(proximo.getUTCDate() + 1);
   return [`${dia}T00:00:00${OFFSET_PADRAO}`, `${proximo.toISOString().slice(0, 10)}T00:00:00${OFFSET_PADRAO}`];
 }
-async function listarDia(usuario, dia) {
+// A agenda operacional usa o fim quando preenchido; recepção e fechamento
+// continuam com a competência original por início.
+async function listarDia(usuario, dia, { porEncerramento = false } = {}) {
   const [inicio, fim] = periodoDoDia(dia);
   const atendimentos = [];
   const tamanhoPagina = 500;
-  for (let pagina = 0; ; pagina++) {
-    let consulta = supabase.from('atendimento').select(campos).eq('estabelecimento_id', usuario.estabelecimento_id)
-      .gte('inicio', inicio).lt('inicio', fim)
-      .order('inicio', { ascending: true }).order('id', { ascending: true })
-      .range(pagina * tamanhoPagina, (pagina + 1) * tamanhoPagina - 1);
+  for (let offset = 0; ;) {
+    let consulta = supabase.from('atendimento').select(campos).eq('estabelecimento_id', usuario.estabelecimento_id);
+    if (porEncerramento) {
+      consulta = consulta.or(`and(fim.gte.${inicio},fim.lt.${fim}),and(fim.is.null,inicio.gte.${inicio},inicio.lt.${fim})`);
+    } else {
+      consulta = consulta.gte('inicio', inicio).lt('inicio', fim);
+    }
+    consulta = consulta.order('inicio', { ascending: true }).order('id', { ascending: true })
+      .range(offset, offset + tamanhoPagina - 1);
     if (usuario.perfil === 'parceiro') consulta = consulta.eq('barbeiro_id', usuario.id);
     const { data, error } = await consulta;
     conferirBanco(error);
-    atendimentos.push(...(data || []));
-    if (!data || data.length < tamanhoPagina) break;
+    if (!data?.length) break;
+    atendimentos.push(...data);
+    offset += data.length;
   }
-  return Promise.all(atendimentos.map(serializar));
+  return Promise.all([...new Map(atendimentos.map(a => [a.id, a])).values()].map(serializar));
 }
 async function obterEmAndamento(usuario) {
   const { data, error } = await supabase.from('atendimento').select(campos)
@@ -89,7 +102,7 @@ async function obterAtendimento(id, usuario) {
   return serializar(data);
 }
 async function serializar(registro) {
-  const comprovantes = [...(registro.comprovantes || [])].sort((a,b) => b.criado_em.localeCompare(a.criado_em));
+  const comprovantes = (registro.comprovantes || []).filter((c) => c.ativo !== false).sort((a,b) => b.criado_em.localeCompare(a.criado_em));
   let comprovanteUrl = null;
   if (comprovantes.length) {
     const { data, error } = await supabase.storage.from('comprovantes').createSignedUrl(comprovantes[0].caminho, 900);
@@ -98,14 +111,23 @@ async function serializar(registro) {
   }
   return {
     id: registro.id,
+    revisao: registro.revisao,
     barbeiro: registro.barbeiro || { id: registro.barbeiro_id, nome_completo: 'Barbeiro' },
     cliente: registro.cliente || null,
     inicio: registro.inicio,
     fim: registro.fim,
     servicos: (registro.servicos || []).map((s) => ({ id: s.servico_id, nome: s.nome, preco: Number(s.preco) })),
-    valor_total: Number(registro.valor_total || 0),
+    produtos: (registro.produtos || []).map((p) => ({
+      produto_id: p.produto_id, nome: p.nome, quantidade: Number(p.quantidade), preco_unitario: Number(p.preco_unitario),
+    })),
+    valor_servicos: Number(registro.valor_servicos ?? 0),
+    valor_produtos: Number(registro.valor_produtos ?? 0),
+    valor_total: Number(registro.valor_total ?? 0),
+    valor_recebido: registro.valor_recebido == null ? null : Number(registro.valor_recebido),
+    troco: registro.troco == null ? null : Number(registro.troco),
     observacoes: registro.observacoes || '',
     forma_pagamento: registro.forma_pagamento,
+    ...(Array.isArray(registro.pagamentos) ? { pagamentos: registro.pagamentos } : {}),
     nsu: registro.nsu,
     comprovante_url: comprovanteUrl,
     comprovante_anexado: comprovantes.length > 0,
@@ -135,7 +157,7 @@ async function salvar(usuario, id, body, encerrar = false) {
   conferirBanco(erroAtendimento);
   if (!atendimento) throw falha(404, 'nao_encontrado', 'Atendimento não encontrado.');
 
-  const { error } = await supabase.rpc('bf_atendimento_salvar', {
+  const { error } = await supabase.rpc(body.pagamentos ? 'bf_atendimento_salvar_pagamentos' : 'bf_atendimento_salvar', {
     p_id: id, p_estabelecimento: usuario.estabelecimento_id, p_barbeiro: atendimento.barbeiro_id,
     p_cliente: body.cliente_id ?? null,
     p_definir_cliente: Object.hasOwn(body, 'cliente_id'),
@@ -149,18 +171,22 @@ async function salvar(usuario, id, body, encerrar = false) {
     p_inicio: body.inicio ?? null,
     p_fim: encerrar ? (body.fim ?? new Date().toISOString()) : null,
     p_encerrar: encerrar,
+    p_produtos: body.produtos ?? null,
+    p_valor_recebido: body.valor_recebido ?? null,
+    ...(body.pagamentos ? { p_pagamentos: body.pagamentos } : {}),
   });
   conferirBanco(error);
   return obterAtendimento(id, usuario);
 }
-async function comprovante(usuario, id, bytes, tipo) {
+async function comprovante(usuario, id, bytes, tipo, revisao) {
   const eRecepcao = usuario.perfil === 'recepcao';
-  let consulta = supabase.from('atendimento').select('id,status,barbeiro_id')
+  let consulta = supabase.from('atendimento').select('id,status,barbeiro_id,revisao')
     .eq('id', id).eq('estabelecimento_id', usuario.estabelecimento_id);
   if (!eRecepcao) consulta = consulta.eq('barbeiro_id', usuario.id);
   const { data: registro, error: erroAtendimento } = await consulta.maybeSingle();
   conferirBanco(erroAtendimento);
   if (!registro) throw falha(404, 'nao_encontrado', 'Atendimento não encontrado.');
+  if (revisao != null && revisao !== registro.revisao) throw falha(409, 'revisao_desatualizada', 'O atendimento foi alterado. Atualize os dados e confira novamente.');
   if (eRecepcao && registro.status !== 'registrado')
     throw falha(409, 'atendimento_fechado', 'A recepção só pode anexar comprovantes em atendimentos pendentes de validação.');
   if (!eRecepcao && !['em_andamento', 'registrado'].includes(registro.status))
@@ -169,11 +195,17 @@ async function comprovante(usuario, id, bytes, tipo) {
   const caminho = `${usuario.estabelecimento_id}/${registro.barbeiro_id}/${id}/${crypto.randomUUID()}.${ext}`;
   const { error: erroUpload } = await supabase.storage.from('comprovantes').upload(caminho, bytes, { contentType: tipo, upsert: false });
   conferirBanco(erroUpload);
-  const { error: erroRegistro } = await supabase.from('comprovante').insert({ atendimento_id: id, caminho });
-  if (erroRegistro) {
-    await supabase.storage.from('comprovantes').remove([caminho]);
-    conferirBanco(erroRegistro);
+  const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+  const { data: inseridos, error: erroRegistro } = await supabase.from('comprovante')
+    .insert({ atendimento_id: id, caminho, hash_conteudo: hash, revisao_atendimento: registro.revisao }).select('id');
+  // Em caso de resposta incerta, não apagar um objeto que pode ter sido registrado.
+  // Uma rejeição SQL explícita ou um INSERT ignorado (mesmo conteúdo) permite limpeza.
+  if ((!erroRegistro && Array.isArray(inseridos) && inseridos.length === 0) ||
+      (erroRegistro && ['P0001', '23505', '23503', '23514', '42501'].includes(erroRegistro.code))) {
+    const { error: erroLimpeza } = await supabase.storage.from('comprovantes').remove([caminho]);
+    if (erroLimpeza) console.error('Parte 3 / limpeza de comprovante não registrado:', erroLimpeza);
   }
+  conferirBanco(erroRegistro);
   return obterAtendimento(id, eRecepcao ? { ...usuario, perfil: 'dono' } : usuario);
 }
 function responderFalha(res, erro) {

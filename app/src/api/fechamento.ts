@@ -13,7 +13,7 @@ export type ResumoFechamento = {
     valor_barbeiro: number;
     valor_barbearia: number;
   }[];
-  por_forma_pagamento: { dinheiro: number; pix: number; cartao: number };
+  por_forma_pagamento: { dinheiro: number; pix: number; cartao: number; credito?:number; debito?:number; cartao_sem_tipo?:number };
   demonstracao?: boolean;
 };
 

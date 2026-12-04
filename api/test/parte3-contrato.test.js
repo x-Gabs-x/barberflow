@@ -40,7 +40,7 @@ test('demo: iniciar, buscar/cadastrar cliente, salvar, encerrar e comprovante', 
   assert.equal(demo.listarClientes('5299')[0].nome_completo, 'Renato Barros');
   const inicio = demo.iniciar(req, '2026-11-09T13:00:00-03:00');
   assert.equal(inicio.status, 'em_andamento');
-  assert.throws(() => demo.iniciar(req), /em andamento/);
+  assert.throws(() => demo.iniciar(req, '2026-11-09T13:05:00-03:00'), /em andamento/);
   const cliente = demo.cadastrarCliente({ cpf: '11144477735', nome_completo: 'Maria Teste' });
   assert.equal(demo.listarClientes(cliente.cpf).length, 1);
   const editado = demo.salvar(req, inicio.id, { cliente_id: cliente.id, servicos: ['s1', 's2'], forma_pagamento: 'pix' });
@@ -52,6 +52,8 @@ test('demo: iniciar, buscar/cadastrar cliente, salvar, encerrar e comprovante', 
   assert.equal(encerrado.valor_barbearia, 30);
   assert.equal(demo.comprovante(req, inicio.id).comprovante_anexado, true);
   assert.equal(demo.listar('2026-11-09').length, 1);
+  assert.equal(demo.salvar(req, inicio.id, { observacoes: 'correção' }).observacoes, 'correção');
+  demo.recepcaoEditar({ usuario: { perfil: 'recepcao' } }, inicio.id, 'validar', {});
   assert.throws(() => demo.salvar(req, inicio.id, { observacoes: 'tentar mudar' }), /encerrado/);
 });
 
@@ -108,7 +110,10 @@ test('demo: dono consegue iniciar atendimento sem herdar atendimento aberto do p
 
 test('navegação: novo atendimento fica acessível sem botão na barra de abas', () => {
   const fs = require('node:fs');
-  const ler = (arquivo) => fs.readFileSync(path.join(__dirname, '..', '..', 'app', 'src', arquivo), 'utf8');
+  const ler = (arquivo) => {
+    const candidatos = ['src', 'app/src'].map(p => path.join(__dirname, '..', '..', p, arquivo));
+    return fs.readFileSync(candidatos.find(p => fs.existsSync(p)) || candidatos[0], 'utf8');
+  };
   assert.match(ler('components/AgendaParte3.tsx'), /'\/dono\/novo'/);
   assert.match(ler('app/dono/novo.tsx'), /AtendimentoParte3 perfil=\"dono\"/);
   for (const perfil of ['dono', 'parceiro']) {

@@ -1,6 +1,6 @@
 const express = require('express');
 const { exigirPerfil } = require('../middlewares/autenticar');
-const { z, idRota, dataHora, formaPagamento, nsu, validar } = require('../validar-dados');
+const { z, idRota, dataHora, formaPagamento, nsu, produtosAtendimento, valorRecebido, pagamentosAtendimento, validar } = require('../validar-dados');
 const parte3 = require('../servicos/parte3');
 const demo = require('../servicos/demo-parte3');
 const router = express.Router();
@@ -12,12 +12,16 @@ const campos = {
   inicio: dataHora.optional(),
   cliente_id: idRota.nullable().optional(),
   servicos: z.array(idRota).max(20, 'Máximo de 20 serviços').optional(),
+  produtos: produtosAtendimento.nullable().optional(),
+  pagamentos: pagamentosAtendimento.optional(),
+  valor_recebido: valorRecebido.nullable().optional(),
   observacoes: z.string().trim().max(500, 'Máximo de 500 caracteres').nullable().optional(),
   forma_pagamento: formaPagamento.nullable().optional(),
   nsu: nsu.nullable().optional(),
 };
-const edicao = z.object({ ...campos, fim: dataHora.optional() }).strict().refine((dados) => Object.keys(dados).length > 0, 'Informe ao menos um campo');
-const encerramento = z.object({ ...campos, fim: dataHora.optional() }).strict();
+const consistente = d => !d.pagamentos || (!Object.hasOwn(d,'forma_pagamento') && !Object.hasOwn(d,'valor_recebido') && !Object.hasOwn(d,'nsu'));
+const edicao = z.object({ ...campos, fim: dataHora.optional() }).strict().refine((dados) => Object.keys(dados).length > 0, 'Informe ao menos um campo').refine(consistente, 'Não misture contratos de pagamento.');
+const encerramento = z.object({ ...campos, fim: dataHora.optional() }).strict().refine(consistente, 'Não misture contratos de pagamento.');
 
 router.post('/iniciar', quemAtende, validar(inicio), async (req, res) => {
   try {
@@ -56,8 +60,10 @@ router.post('/:id/comprovante', quemAnexa, validar(parametroId, 'params'), receb
       : tipo === 'image/png' ? b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
       : b.subarray(0,5).equals(Buffer.from('%PDF-'));
     if (!assinaturaValida) return res.status(400).json({ erro: 'arquivo_invalido', mensagem: 'O conteúdo não corresponde a um JPG, PNG ou PDF válido.' });
-    const a = demo.ativo(req) ? demo.comprovante(req, req.params.id) : await parte3.comprovante(req.usuario, req.params.id, b, tipo);
-    return res.status(201).json({ comprovante_url: a.comprovante_url, comprovante_anexado: a.comprovante_anexado });
+    const revisao = req.get('x-atendimento-revisao');
+    if (revisao != null && !z.uuid().safeParse(revisao).success) return res.status(400).json({ erro: 'dados_invalidos', mensagem: 'Revisão do atendimento inválida.' });
+    const a = demo.ativo(req) ? demo.comprovante(req, req.params.id, b, revisao) : await parte3.comprovante(req.usuario, req.params.id, b, tipo, revisao);
+    return res.status(201).json({ comprovante_url: a.comprovante_url, comprovante_anexado: a.comprovante_anexado, revisao: a.revisao });
   } catch (erro) { return parte3.responderFalha(res, erro); }
 });
 module.exports = router;

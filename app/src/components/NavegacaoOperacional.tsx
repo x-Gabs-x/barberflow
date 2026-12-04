@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NotificacaoAtendimento, notificacoesApi } from '../api/notificacoes';
 import { dataLocal, mensagemErro } from '../api/parte3';
 import { cores, raio } from '../theme';
@@ -9,6 +10,14 @@ import { rotaDoPerfil, useSessao } from '../context/SessaoContext';
 
 type Perfil = 'dono' | 'parceiro' | 'recepcao';
 const DURACAO_NOTIFICACAO = 5 * 60 * 1000;
+const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
+  agenda: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
+  fechamento: { ios: 'cashregister', android: 'point_of_sale', web: 'point_of_sale' },
+  equipe: { ios: 'person.2', android: 'groups', web: 'groups' },
+  servicos: { ios: 'scissors', android: 'content_cut', web: 'content_cut' },
+  configuracoes: { ios: 'gearshape', android: 'settings', web: 'settings' },
+  atendimentos: { ios: 'list.clipboard', android: 'assignment', web: 'assignment' },
+};
 
 function dataHoraNotificacao(data: string) {
   const instante = new Date(data);
@@ -30,8 +39,10 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const router = useRouter();
   const pathname = usePathname();
   const { sair } = useSessao();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   const layoutWeb = Platform.OS === 'web' && width >= 900;
+  const alturaAbas = 64 + bottom + Math.ceil(16 * Math.max(0, fontScale - 1));
   const [notificacoes, setNotificacoes] = useState<NotificacaoAtendimento[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
   const [deslocamento, setDeslocamento] = useState(0);
@@ -227,12 +238,18 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
         </View>
       ) : null}
       <Tabs
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerShown: !layoutWeb,
           headerStyle: { backgroundColor: cores.marinho },
           headerTintColor: cores.branco,
-          tabBarStyle: layoutWeb ? { display: 'none' } : { backgroundColor: cores.marinho },
-          tabBarActiveTintColor: cores.cobalto,
+          tabBarStyle: layoutWeb ? { display: 'none' } : [estilos.barraAbas, { height: alturaAbas }],
+          tabBarLabelPosition: layoutWeb ? undefined : 'below-icon',
+          tabBarLabelStyle: layoutWeb ? undefined : [estilos.rotuloAba, { fontSize: width < 360 ? 10 : 11 }],
+          tabBarIcon: layoutWeb ? undefined : ({ color, size }) => {
+            const nome = ICONES_ABAS[route.name];
+            return nome ? <SymbolView name={nome} size={size} tintColor={color} aria-hidden /> : null;
+          },
+          tabBarActiveTintColor: layoutWeb ? cores.cobalto : '#8AABFF',
           tabBarInactiveTintColor: '#B9C2D0',
           headerRight: () => (
             <View style={estilos.acoesCabecalho}>
@@ -261,7 +278,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
               </Pressable>
             </View>
           ),
-        }}
+        })}
       >
         {children}
       </Tabs>
@@ -300,6 +317,8 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
 
 const estilos = StyleSheet.create({
   tela: { flex: 1 },
+  barraAbas: { backgroundColor: cores.marinho, borderTopColor: '#2C3747', flexShrink: 0, paddingTop: 4 },
+  rotuloAba: { lineHeight: 16, marginHorizontal: -5 },
   telaWeb: { flexDirection: 'row', backgroundColor: '#E9EEF5', minHeight: '100vh' as any },
   menuLateral: { width: 252, flexShrink: 0, backgroundColor: cores.marinho, paddingTop: 28, paddingHorizontal: 18, paddingBottom: 18, minHeight: '100vh' as any, flexDirection: 'column' },
   marcaMenu: { flexDirection: 'row', alignItems: 'center', gap: 11, marginHorizontal: 4, marginBottom: 34 },

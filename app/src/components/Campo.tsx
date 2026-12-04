@@ -10,13 +10,17 @@ type Props = {
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: TextInputProps['autoCapitalize'];
   erro?: string;
+  editavel?: boolean;
+  maxLength?: number;
 };
 
-export default function Campo({ rotulo, valor, onChangeText, placeholder, secureTextEntry, keyboardType, autoCapitalize, erro }: Props) {
+export default function Campo({ rotulo, valor, onChangeText, placeholder, secureTextEntry, keyboardType, autoCapitalize, erro, editavel = true, maxLength }: Props) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={estilos.rotulo}>{rotulo}</Text>
       <TextInput
+        editable={editavel}
+        maxLength={maxLength}
         value={valor}
         onChangeText={onChangeText}
         placeholder={placeholder}

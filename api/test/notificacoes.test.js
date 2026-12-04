@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 test('encerramento grava notificações para todos os donos ativos da barbearia', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../sql/20261110_notificacoes_atendimento.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 1/20261110_notificacoes_atendimento.sql'), 'utf8');
   assert.match(sql, /after update of status on public\.atendimento/i);
   assert.match(sql, /new\.status <> 'registrado' or old\.status = 'registrado'/i);
   assert.match(sql, /from public\.vinculo v[\s\S]*v\.perfil = 'dono'[\s\S]*v\.status = 'ativo'/i);
@@ -21,7 +21,7 @@ test('notificações só podem ser consultadas e marcadas pela equipe autorizada
 });
 
 test('notificações de encerramento chegam ao dono, à recepção e ao parceiro responsável', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../sql/20261113_notificacoes_equipe.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 1/20261113_notificacoes_equipe.sql'), 'utf8');
   assert.match(sql, /v\.perfil in \('dono', 'recepcao'\)/);
   assert.match(sql, /v\.perfil = 'parceiro' and v\.usuario_id = new\.barbeiro_id/);
   assert.match(sql, /v\.estabelecimento_id = new\.estabelecimento_id/);

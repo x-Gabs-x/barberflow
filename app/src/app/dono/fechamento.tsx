@@ -7,12 +7,15 @@ import Card from '../../components/Card';
 import { ErroApi, errosPorCampo } from '../../api/cliente';
 import { fechamentoApi, ResumoFechamento } from '../../api/fechamento';
 import { Atendimento, dataLocal, diaPorExtenso, dinheiro, horaLocal, mensagemErro, mudarDia, statusNome } from '../../api/parte3';
+import { detalhesPagamento } from '../../api/pagamentos-detalhados';
 import { cores, raio } from '../../theme';
 
 const pagamentos = [
   { campo: 'dinheiro', nome: 'Dinheiro' },
   { campo: 'pix', nome: 'Pix' },
-  { campo: 'cartao', nome: 'Cartão' },
+  { campo: 'credito', nome: 'Cartão de crédito' },
+  { campo: 'debito', nome: 'Cartão de débito' },
+  { campo: 'cartao_sem_tipo', nome: 'Cartão (sem tipo)' },
 ] as const;
 
 export default function Tela() {
@@ -161,7 +164,7 @@ export default function Tela() {
             {pagamentos.map((pagamento) => (
               <View key={pagamento.campo} style={estilos.linha}>
                 <Text style={estilos.suave}>{pagamento.nome}</Text>
-                <Text style={estilos.valor}>{dinheiro(resumo.por_forma_pagamento[pagamento.campo])}</Text>
+                <Text style={estilos.valor}>{dinheiro(resumo.por_forma_pagamento[pagamento.campo] ?? (pagamento.campo==='cartao_sem_tipo'?resumo.por_forma_pagamento.cartao:0))}</Text>
               </View>
             ))}
           </Card>
@@ -205,7 +208,7 @@ export default function Tela() {
                         </View>
                       ))}
                       <View style={estilos.linha}><Text style={estilos.nome}>Total</Text><Text style={estilos.valor}>{dinheiro(atendimento.valor_total)}</Text></View>
-                      <Text style={estilos.suave}>Pagamento: {pagamentos.find((item) => item.campo === atendimento.forma_pagamento)?.nome || 'Não informado'}{atendimento.nsu ? ` · NSU: ${atendimento.nsu}` : ''}</Text>
+                      <Text style={estilos.suave}>Pagamento:</Text>{detalhesPagamento(atendimento).map((p,i)=><Text key={i} style={estilos.suave}>{p}</Text>)}
                       <Text style={estilos.suave}>Observações: {atendimento.observacoes || 'Nenhuma'}</Text>
                       <Text style={estilos.suave}>Repasse: barbeiro {atendimento.escote_percentual ?? 0}% ({dinheiro(atendimento.valor_barbeiro)}) · barbearia {100 - (atendimento.escote_percentual ?? 0)}% ({dinheiro(atendimento.valor_barbearia)})</Text>
                       <Text style={estilos.nome}>Conferência do comprovante</Text>

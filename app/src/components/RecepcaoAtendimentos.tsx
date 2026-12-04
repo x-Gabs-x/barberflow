@@ -7,9 +7,11 @@ import Card from './Card';
 import Campo from './Campo';
 import { ErroApi, errosPorCampo } from '../api/cliente';
 import { Atendimento, dataLocal, diaPorExtenso, dinheiro, horaLocal, mensagemErro, mudarDia, statusNome } from '../api/parte3';
-import { CorrecaoRecepcao, recepcaoApi } from '../api/validacao';
+import { recepcaoApi } from '../api/validacao';
 import { calcularIndicadoresRecepcao } from '../api/indicadoresRecepcao';
 import { enviarComprovante } from '../api/cliente';
+import PagamentoEditor from './PagamentoEditor';
+import { detalhesPagamento, linhasDoAtendimento, montarPagamentosRecebidos, LinhaPagamento } from '../api/pagamentos-detalhados';
 import { cores, raio } from '../theme';
 
 type Filtro = 'pendentes' | 'todos' | 'validados' | 'rejeitados';
@@ -20,12 +22,6 @@ const opcoes: { id: Filtro; texto: string }[] = [
   { id: 'validados', texto: 'Validados' },
   { id: 'rejeitados', texto: 'Rejeitados' },
 ];
-const formas = [
-  { id: 'dinheiro', texto: 'Dinheiro' },
-  { id: 'pix', texto: 'Pix' },
-  { id: 'cartao', texto: 'Cartão' },
-] as const;
-
 export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }: { atendimentoInicial?: string; dataInicial?: string }) {
   const { width } = useWindowDimensions();
   const [dia, setDia] = useState(dataInicial || dataLocal());
@@ -36,8 +32,7 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
   const [editando, setEditando] = useState(false);
   const [rejeitando, setRejeitando] = useState(false);
   const [observacoes, setObservacoes] = useState('');
-  const [pagamento, setPagamento] = useState<CorrecaoRecepcao['forma_pagamento']>('dinheiro');
-  const [nsu, setNsu] = useState('');
+  const [linhasPagamento, setLinhasPagamento] = useState<LinhaPagamento[]>([]);
   const [justificativa, setJustificativa] = useState('');
   const [arquivo, setArquivo] = useState<Arquivo | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -61,8 +56,7 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
   useEffect(() => {
     if (!atual) return;
     setObservacoes(atual.observacoes || '');
-    setPagamento(atual.forma_pagamento || 'dinheiro');
-    setNsu(atual.nsu || '');
+    setLinhasPagamento(linhasDoAtendimento(atual));
     setEditando(false);
     setRejeitando(false);
     setJustificativa('');
@@ -82,6 +76,7 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
 
   async function executar(acao: 'validar' | 'rejeitar' | 'corrigir') {
     if (!atual || executando) return;
+    if (acao === 'validar' && !atual.revisao) { setErro('Atualize a API e recarregue o atendimento antes de validar.'); return; }
     if (acao === 'validar' && !atual.comprovante_anexado) {
       setErro('Sem comprovante não é possível validar. Utilize Corrigir para anexar o arquivo.');
       setErrosCampo({ comprovante: 'Anexe o comprovante antes de validar.' });
@@ -95,13 +90,12 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
     setExecutando(true);
     setErro(''); setErrosCampo({}); setAviso('');
     try {
-      const atualizado = acao === 'validar' ? await recepcaoApi.validar(atual.id)
+      const atualizado = acao === 'validar' ? await recepcaoApi.validar(atual.id, atual.revisao!)
         : acao === 'rejeitar' ? await recepcaoApi.rejeitar(atual.id, justificativa.trim())
         : await recepcaoApi.corrigir(atual.id, {
-          observacoes, forma_pagamento: pagamento,
-          nsu: pagamento === 'dinheiro' ? null : nsu.trim() || null,
+          observacoes, ...(JSON.stringify(linhasPagamento)===JSON.stringify(linhasDoAtendimento(atual))?{}:{pagamentos:montarPagamentosRecebidos(linhasPagamento,atual.valor_total)}),
         });
-      const resultado = acao === 'validar' ? { ...atualizado, status: 'validado_recepcao' as const } : atualizado;
+      const resultado = atualizado;
       setLista((anteriores) => anteriores.map((a) => a.id === resultado.id ? resultado : a));
       setEditando(false); setRejeitando(false);
       setAviso(acao === 'validar' ? `Atendimento finalizado e validado. O valor de ${dinheiro(atualizado.valor_total)} foi incluído no fechamento do dia da barbearia.`
@@ -111,7 +105,13 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
       setVersao((v) => v + 1);
     } catch (e) {
       setErro(mensagemErro(e));
-      if (e instanceof ErroApi) setErrosCampo(errosPorCampo(e));
+      if (e instanceof ErroApi) {
+        setErrosCampo(errosPorCampo(e));
+        if (e.codigo === 'revisao_desatualizada' || e.codigo === 'status_invalido') {
+          try { setLista(await recepcaoApi.listar(dia)); setSelecionado(null); setEditando(false); setRejeitando(false); }
+          catch { setSelecionado(null); setVersao((v) => v + 1); }
+        }
+      }
     }
     finally { setExecutando(false); }
   }
@@ -142,8 +142,10 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
     setExecutando(true);
     setErro(''); setAviso('');
     try {
-      const comprovante = await enviarComprovante(atual.id, arquivo.arquivo, arquivo.tipo);
-      setLista((anteriores) => anteriores.map((a) => a.id === atual.id ? { ...a, ...comprovante } : a));
+      await enviarComprovante(atual.id, arquivo.arquivo, arquivo.tipo, atual.revisao);
+      // Não juntar uma revisão nova a dados financeiros antigos. Recarregar a ficha inteira.
+      setSelecionado(null);
+      setLista(await recepcaoApi.listar(dia));
       setArquivo(null);
       setAviso('Comprovante anexado. O atendimento está pronto para conferência, mas ainda precisa ser validado pela recepção.');
     } catch (e) { setErro(mensagemErro(e)); }
@@ -214,13 +216,18 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
               <Text style={estilos.secao}>Detalhamento</Text>
               <Text style={estilos.suave}>CPF do cliente: {a.cliente?.cpf || 'Não informado'}</Text>
               {a.servicos.map((s, i) => <View style={estilos.linha} key={`${s.id}-${i}`}><Text style={estilos.texto}>{s.nome}</Text><Text style={estilos.texto}>{dinheiro(s.preco)}</Text></View>)}
+              <View style={estilos.linha}><Text style={estilos.suave}>Subtotal de serviços</Text><Text style={estilos.texto}>{dinheiro(a.valor_servicos)}</Text></View>
+              <Text style={estilos.secao}>Produtos extras</Text>
+              {(a.produtos || []).map((p, i) => <View style={estilos.linha} key={`${p.produto_id}-${i}`}><Text style={estilos.texto}>{p.nome} × {p.quantidade} ({dinheiro(p.preco_unitario)} / un.)</Text><Text style={estilos.texto}>{dinheiro(p.quantidade * p.preco_unitario)}</Text></View>)}
+              <View style={estilos.linha}><Text style={estilos.suave}>Subtotal de produtos</Text><Text style={estilos.texto}>{dinheiro(a.valor_produtos)}</Text></View>
               <View style={estilos.divisoria}/>
               <View style={estilos.linha}><Text style={estilos.nome}>Total do atendimento</Text><Text style={estilos.valor}>{dinheiro(a.valor_total)}</Text></View>
-              <Text style={estilos.suave}>Pagamento: {formas.find((f) => f.id === a.forma_pagamento)?.texto || 'Não informado'}{a.nsu ? ` · NSU: ${a.nsu}` : ''}</Text>
+              <Text style={estilos.suave}>Pagamento:</Text>{detalhesPagamento(a).map((p,i)=><Text key={i} style={estilos.suave}>{p}</Text>)}
+              {a.valor_recebido != null ? <Text style={estilos.suave}>Recebido em dinheiro: {dinheiro(a.valor_recebido)} · Troco: {a.troco == null ? 'Não informado' : dinheiro(a.troco)}</Text> : null}
               <Text style={estilos.suave}>Observações: {a.observacoes || 'Nenhuma'}</Text>
               <Text style={estilos.suave}>Repasse do profissional: {dinheiro(a.valor_barbeiro)} · Barbearia: {dinheiro(a.valor_barbearia)}</Text>
               {a.comprovante_url ? <Pressable onPress={() => Linking.openURL(a.comprovante_url!)}><Text style={estilos.link}>Abrir comprovante ↗</Text></Pressable>
-                : <Text style={a.comprovante_anexado ? estilos.ok : estilos.falta}>{a.comprovante_anexado ? 'Comprovante registrado no ambiente de teste.' : 'Sem comprovante. A validação está bloqueada.'}</Text>}
+                : <Text style={a.comprovante_anexado ? estilos.ok : estilos.falta}>{a.comprovante_anexado ? 'Comprovante registrado. Link indisponível; atualize a listagem para abrir.' : 'Sem comprovante. A validação está bloqueada.'}</Text>}
               {a.status === 'registrado' ? (
                 <View style={estilos.acoes}>
                   {editando ? (
@@ -228,10 +235,8 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
                       <Text style={estilos.nome}>Corrigir informações</Text>
                       <Text style={estilos.suave}>A correção não altera os serviços nem o valor já registrado.</Text>
                       <Campo rotulo="Observações" valor={observacoes} onChangeText={(valor) => { setObservacoes(valor); setErrosCampo((atuais) => ({ ...atuais, observacoes: '' })); }} placeholder="Observações do atendimento" erro={errosCampo.observacoes} />
-                      <Text style={estilos.rotulo}>Forma de pagamento</Text>
-                      <View style={estilos.filtros}>{formas.map((f) => <Pressable key={f.id} style={[estilos.pilula, pagamento === f.id && estilos.pilulaAtiva]} onPress={() => { setPagamento(f.id); setErrosCampo((atuais) => ({ ...atuais, forma_pagamento: '' })); }}><Text style={[estilos.pilulaTexto, pagamento === f.id && estilos.pilulaTextoAtivo]}>{f.texto}</Text></Pressable>)}</View>
-                      {errosCampo.forma_pagamento ? <Text style={estilos.erroCampo}>{errosCampo.forma_pagamento}</Text> : null}
-                      {pagamento !== 'dinheiro' ? <Campo rotulo="NSU / ID da transação" valor={nsu} onChangeText={(valor) => { setNsu(valor); setErrosCampo((atuais) => ({ ...atuais, nsu: '' })); }} placeholder="Opcional" erro={errosCampo.nsu} /> : null}
+                      <Text style={estilos.rotulo}>Formas de pagamento</Text>
+                      <PagamentoEditor linhas={linhasPagamento} onChange={setLinhasPagamento} total={a.valor_total} desabilitado={executando} />
                       <Text style={estilos.rotulo}>Comprovante de pagamento</Text>
                       <Text style={estilos.suave}>Envie um JPG, PNG ou PDF de até 6 MB, inclusive quando o barbeiro não tiver anexado o arquivo.</Text>
                       <Botao titulo="Selecionar comprovante" variante="secundario" desabilitado={executando} onPress={escolherArquivo} />

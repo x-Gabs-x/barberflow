@@ -1,9 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import Botao from './Botao';
 import Card from './Card';
 import { cores, raio } from '../theme';
+import { escopoRascunho, ErroApi } from '../api/cliente';
+import { rascunhos } from '../api/armazenamentoRascunho';
+import { corresponde, pertenceAoEscopo } from '../api/rascunho-atendimento';
+import { dinheiroConfirmado } from '../api/pagamento-atendimento';
 import { AgendaDia, MembroEquipe, Perfil, dataLocal, diaPorExtenso, dinheiro, horaLocal, mensagemErro, mudarDia, parte3Api, statusNome } from '../api/parte3';
 
 type Props = { perfil: Perfil };
@@ -11,19 +15,37 @@ type Props = { perfil: Perfil };
 export default function AgendaParte3({ perfil }: Props) {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const [dia, setDia] = useState(dataLocal());
+  const { data: dataSolicitada, encerrado } = useLocalSearchParams<{ data?: string; encerrado?: string }>();
+  const diaSolicitado = typeof dataSolicitada === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dataSolicitada) &&
+    Number.isFinite(Date.parse(dataSolicitada)) && new Date(dataSolicitada).toISOString().slice(0, 10) === dataSolicitada
+    ? dataSolicitada : undefined;
+  const [dia, setDia] = useState(() => diaSolicitado || dataLocal());
   const [agenda, setAgenda] = useState<AgendaDia | null>(null);
   const [equipe, setEquipe] = useState<MembroEquipe[]>([]);
   const [filtro, setFiltro] = useState('todos');
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const [rascunhoId, setRascunhoId] = useState<string | null>(null);
+  const [descartando, setDescartando] = useState(false);
+  const descartePendente = useRef(false);
+  const escopoDoRascunho = useRef<Awaited<ReturnType<typeof escopoRascunho>>>(null);
   const [versao, setVersao] = useState(0);
   const largura = width >= 720;
+
+  useEffect(() => {
+    if (diaSolicitado && encerrado) {
+      setDia(diaSolicitado);
+      setFiltro('todos');
+      setVersao((a) => a + 1);
+    }
+  }, [diaSolicitado, encerrado]);
 
   useFocusEffect(useCallback(() => {
     let ativo = true;
     setCarregando(true);
     setErro('');
+    setRascunhoId(null);
+    escopoDoRascunho.current = null;
     const agendaP = parte3Api.agenda(dia);
     const equipeP = perfil === 'dono' ? parte3Api.equipe().catch(() => []) : Promise.resolve([]);
     Promise.all([agendaP, equipeP])
@@ -31,22 +53,66 @@ export default function AgendaParte3({ perfil }: Props) {
         if (!ativo) return;
         setAgenda(dados);
         setEquipe(membros);
+        // A agenda é a tela inicial após login. Oferecer recuperação somente
+        // quando a identidade e o atendimento forem confirmados pelo servidor.
+        void (async () => {
+          const escopo = await escopoRascunho();
+          if (!escopo || !ativo || !escopo.vigente()) return;
+          const r = await rascunhos.ler(escopo);
+          if (!r || !ativo || !escopo.vigente()) return;
+          const a = dados.em_andamento;
+          if (a && a.status === 'em_andamento' && corresponde(r, a) && pertenceAoEscopo(escopo, a)) {
+            escopoDoRascunho.current = escopo;
+            setRascunhoId(a.id);
+            return;
+          }
+          // Uma resposta de encerramento pode ter sido perdida antes do app fechar.
+          // Nunca iniciar outra venda a partir de um rascunho antigo.
+          try {
+            const atual = await parte3Api.atendimento(r.id);
+            if (ativo && escopo.vigente() && (atual.status !== 'em_andamento' || !corresponde(r, atual))) await rascunhos.remover(escopo, r);
+          } catch (e) {
+            if (ativo && escopo.vigente() && e instanceof ErroApi && e.status === 404) await rascunhos.remover(escopo, r);
+          }
+        })().catch(() => { /* Falha local não impede a agenda. A ficha tentará novamente. */ });
       })
       .catch((e) => { if (ativo) setErro(mensagemErro(e)); })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
   }, [dia, perfil, versao]));
 
-  const todos = agenda?.atendimentos || [];
+  // Não renderiza resultados da data anterior durante a troca de dia.
+  const agendaAtual = agenda?.data === dia ? agenda : null;
+  const todos = agendaAtual?.atendimentos || [];
+  const ultimoEncerrado = !carregando && diaSolicitado === dia && typeof encerrado === 'string'
+    ? todos.find((a) => a.id === encerrado && a.status !== 'em_andamento' && a.status !== 'rejeitado') : undefined;
+  const trocoEncerrado = ultimoEncerrado ? dinheiroConfirmado(ultimoEncerrado) : null;
   const filtrados = filtro === 'todos' ? todos : todos.filter((a) => a.barbeiro.id === filtro);
   const equipeComAtendimentos = equipe.filter((m) => todos.some((a) => a.barbeiro.id === m.usuario.id));
   const encerrados = filtrados.filter((a) => !['em_andamento', 'rejeitado'].includes(a.status));
   const total = encerrados.reduce((ac, a) => ac + a.valor_total, 0);
-  const atendimentoEmAndamentoNaLista = todos.find((a) => a.id === agenda?.em_andamento?.id);
+  const atendimentoEmAndamentoNaLista = todos.find((a) => a.id === agendaAtual?.em_andamento?.id);
   const emAndamento = atendimentoEmAndamentoNaLista
     ? atendimentoEmAndamentoNaLista.status === 'em_andamento' ? atendimentoEmAndamentoNaLista : null
-    : agenda?.em_andamento?.status === 'em_andamento' ? agenda.em_andamento : null;
+    : agendaAtual?.em_andamento?.status === 'em_andamento' ? agendaAtual.em_andamento : null;
   const abrir = (id?: string) => router.push({ pathname: perfil === 'dono' ? '/dono/novo' : '/parceiro/novo', params: id ? { id } : {} });
+
+  async function descartarRascunho() {
+    if (!emAndamento || rascunhoId !== emAndamento.id || descartePendente.current) return;
+    const alvo = emAndamento;
+    descartePendente.current = true; setDescartando(true); setErro('');
+    try {
+      const escopo = escopoDoRascunho.current;
+      if (!escopo || !escopo.vigente() || !pertenceAoEscopo(escopo, alvo)) throw new Error('Sessão alterada. Atualize a agenda.');
+      const r = await rascunhos.ler(escopo);
+      if (r && corresponde(r, alvo) && escopo.vigente()) await rascunhos.remover(escopo, alvo);
+      if (escopo.vigente() && escopoDoRascunho.current === escopo) {
+        escopoDoRascunho.current = null;
+        setRascunhoId(id => id===alvo.id?null:id);
+      }
+    } catch (e) { setErro(mensagemErro(e)); }
+    finally { descartePendente.current=false; setDescartando(false); }
+  }
 
   return (
     <ScrollView style={estilos.fundo} contentContainerStyle={estilos.pagina} keyboardShouldPersistTaps="handled">
@@ -60,17 +126,23 @@ export default function AgendaParte3({ perfil }: Props) {
 
       {agenda?.demonstracao ? <Text style={estilos.demo}>AMBIENTE DE TESTE · Os atendimentos ficam somente na memória e não são gravados no Supabase.</Text> : null}
       {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
+      {ultimoEncerrado ? <Card style={{ borderColor: cores.cobalto }}>
+        <Text accessibilityRole="alert" style={estilos.nome}>Atendimento encerrado com sucesso.</Text>
+        <Text style={estilos.suave}>Total: {dinheiro(ultimoEncerrado.valor_total)}</Text>
+        {trocoEncerrado ? <><Text style={estilos.suave}>Valor recebido em dinheiro: {dinheiro(trocoEncerrado.recebido)}</Text><Text style={estilos.metricasNumero}>Troco: {dinheiro(trocoEncerrado.troco)}</Text></> : null}
+        <Pressable accessibilityRole="button" onPress={() => abrir(ultimoEncerrado.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>
+      </Card> : null}
       <Card>
         <View style={estilos.linha}>
           <Pressable accessibilityRole="button" accessibilityLabel="Dia anterior" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, -1))}><Text style={estilos.botaoSeta}>‹</Text></Pressable>
           <View style={{ flex: 1, alignItems: 'center', gap: 3 }}>
             <Text style={estilos.data}>{diaPorExtenso(dia)}</Text>
-            <Text style={estilos.suave}>{agenda ? `${agenda.hora_abertura} – ${agenda.hora_fechamento}` : 'Carregando horários'}</Text>
+            <Text style={estilos.suave}>{agenda ? (agenda.hora_abertura && agenda.hora_fechamento ? `${agenda.hora_abertura} – ${agenda.hora_fechamento}` : 'Horário não cadastrado') : 'Carregando horários'}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Próximo dia" style={estilos.mudarDia} onPress={() => setDia(mudarDia(dia, 1))}><Text style={estilos.botaoSeta}>›</Text></Pressable>
         </View>
         <View style={estilos.linhaCentral}>
-          <Pressable onPress={() => setDia(dataLocal())}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
+          <Pressable onPress={() => { setDia(dataLocal()); setVersao((a) => a + 1); }}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
           <Pressable onPress={() => setVersao((a) => a + 1)}><Text style={estilos.link}>Atualizar ↻</Text></Pressable>
         </View>
       </Card>
@@ -98,7 +170,9 @@ export default function AgendaParte3({ perfil }: Props) {
         <Card style={{ borderColor: cores.cobalto, borderWidth: 2 }}>
           <View style={estilos.linha}><Text style={estilos.rotulo}>● EM ANDAMENTO</Text><Text style={estilos.suave}>Iniciado às {horaLocal(emAndamento.inicio)}</Text></View>
           <Text style={estilos.nome}>{emAndamento.cliente?.nome_completo || 'Cliente ainda não selecionado'}</Text>
-          <Botao titulo="Continuar meu atendimento" onPress={() => abrir(emAndamento.id)} />
+          {rascunhoId === emAndamento.id ? <Text style={estilos.suave}>Há um rascunho local com informações ainda não confirmadas.</Text> : null}
+          <Botao titulo={rascunhoId === emAndamento.id ? 'Continuar rascunho' : 'Continuar meu atendimento'} onPress={() => abrir(emAndamento.id)} desabilitado={descartando} />
+          {rascunhoId === emAndamento.id ? <Botao titulo={descartando?'Descartando…':'Descartar rascunho local'} variante="secundario" onPress={() => void descartarRascunho()} desabilitado={descartando} /> : null}
         </Card>
       ) : null}
 
@@ -106,13 +180,13 @@ export default function AgendaParte3({ perfil }: Props) {
         <Text style={estilos.secao}>Atendimentos do dia</Text>
         {carregando ? <ActivityIndicator color={cores.cobalto} /> : null}
       </View>
-      {!carregando && !filtrados.length ? (
+      {!carregando && agendaAtual && !filtrados.length ? (
         <Card><Text style={estilos.vazio}>Nenhum atendimento registrado nesta data.</Text><Text style={estilos.suave}>Inicie um atendimento para ele aparecer na agenda.</Text></Card>
       ) : null}
       {filtrados.map((a) => (
         <Card key={a.id}>
           <View style={estilos.linha}>
-            <View style={estilos.horario}><Text style={estilos.horarioTexto}>{horaLocal(a.inicio)}</Text><Text style={estilos.horarioDetalhe}>{a.fim ? horaLocal(a.fim) : 'em curso'}</Text></View>
+            <View style={estilos.horario}><Text style={estilos.horarioTexto}>{horaLocal(a.inicio)}</Text>{dataLocal(new Date(a.inicio)) !== dia ? <Text style={estilos.horarioDetalhe}>{dataLocal(new Date(a.inicio)).split('-').reverse().join('/')}</Text> : null}<Text style={estilos.horarioDetalhe}>{a.fim ? horaLocal(a.fim) : 'em curso'}</Text></View>
             <View style={{ flex: 1, gap: 5 }}>
               <Text style={estilos.nome}>{a.cliente?.nome_completo || 'Cliente não informado'}</Text>
               {perfil === 'dono' ? <Text style={estilos.suave}>Profissional: {a.barbeiro.nome_completo}</Text> : null}
@@ -122,7 +196,7 @@ export default function AgendaParte3({ perfil }: Props) {
           </View>
           <View style={estilos.rodape}>
             <Text style={estilos.suave}>{a.comprovante_anexado ? '✓ Comprovante anexado' : 'Sem comprovante'}</Text>
-            {a.status === 'em_andamento' && (perfil === 'parceiro' || a.id === agenda?.em_andamento?.id) ? (
+            {a.status === 'em_andamento' && (perfil === 'parceiro' || a.id === agendaAtual?.em_andamento?.id) ? (
               <Pressable onPress={() => abrir(a.id)}><Text style={estilos.link}>Continuar →</Text></Pressable>
             ) : a.status !== 'em_andamento' ? (
               <Pressable accessibilityRole="button" onPress={() => abrir(a.id)}><Text style={estilos.link}>Ver atendimento →</Text></Pressable>

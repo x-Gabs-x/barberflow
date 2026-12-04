@@ -12,12 +12,14 @@ async function lista(usuario, filtros) {
 async function executar(usuario, id, acao, dados = {}) {
   if (usuario.id === 'usuario-de-teste') return demo.atualizar({ usuario }, id, acao, dados);
   const comandos = {
-    validar: 'bf_recepcao_validar',
-    corrigir: 'bf_recepcao_corrigir',
+    validar: 'bf_recepcao_validar_revisao',
+    corrigir: dados.pagamentos ? 'bf_recepcao_corrigir_pagamentos' : 'bf_recepcao_corrigir',
     rejeitar: 'bf_recepcao_rejeitar',
   };
   const p = { p_id: id, ...parametros(usuario) };
+  if (acao === 'validar') p.p_revisao = dados.revisao;
   if (acao === 'corrigir') {
+    if (dados.pagamentos) p.p_pagamentos = dados.pagamentos;
     p.p_observacoes = dados.observacoes ?? null;
     p.p_definir_observacoes = Object.hasOwn(dados, 'observacoes');
     p.p_forma_pagamento = dados.forma_pagamento ?? null;

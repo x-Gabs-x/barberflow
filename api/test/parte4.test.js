@@ -88,7 +88,7 @@ test('modo de teste confirma os valores e devolve os atendimentos à recepção'
 });
 
 test('SQL faz confirmação e devolução na mesma transação e filtra o estabelecimento', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../sql/20261110_parte4_fechamento.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 1/20261110_parte4_fechamento.sql'), 'utf8');
   assert.match(sql, /from public\.fechamento[\s\S]*for update/i);
   assert.match(sql, /set status = 'validado_dono'[\s\S]*status = 'validado_recepcao'/i);
   assert.match(sql, /set status = 'validado_recepcao'[\s\S]*status = 'validado_dono'/i);

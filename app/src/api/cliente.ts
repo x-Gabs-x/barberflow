@@ -86,8 +86,9 @@ export const api = {
   patch: <T>(caminho: string, corpo?: unknown) => chamar<T>('PATCH', caminho, corpo),
   delete: <T>(caminho: string) => chamar<T>('DELETE', caminho),
 };
-export async function enviarComprovante(id: string, arquivo: Blob, mime: string) {
+export async function enviarComprovante(id: string, arquivo: Blob, mime: string, revisao?: string) {
   const cabecalhos: Record<string, string> = { 'Content-Type': mime };
+  if (revisao) cabecalhos['x-atendimento-revisao'] = revisao;
   const tokenEnviado = sessao.token;
   if (tokenEnviado) cabecalhos.Authorization = `Bearer ${tokenEnviado}`;
   if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
@@ -101,5 +102,16 @@ export async function enviarComprovante(id: string, arquivo: Blob, mime: string)
     aoInvalidarSessao?.();
   }
   if (!resposta.ok) throw new ErroApi(resposta.status, dados?.erro ?? 'arquivo_invalido', dados?.mensagem ?? 'Não foi possível enviar o comprovante.');
-  return dados as { comprovante_url: string | null; comprovante_anexado: boolean };
+  return dados as { comprovante_url: string | null; comprovante_anexado: boolean; revisao?: string };
+}
+
+// Identidade verificada pelo servidor, sem persistir ou expor o token do usuário.
+export async function escopoRascunho() {
+  const { token, barbearia, perfilDeTeste } = sessao;
+  if ((!token || !barbearia) && !perfilDeTeste) return null;
+  const me = await api.get<{ id: string; perfil: string }>('/me');
+  if (token !== sessao.token || barbearia !== sessao.barbearia || perfilDeTeste !== sessao.perfilDeTeste) return null;
+  if (!me.id || !['dono', 'parceiro'].includes(me.perfil)) return null;
+  return { ambiente: URL_API, usuario: me.id, barbearia: barbearia || 'barbearia-de-teste', perfil: me.perfil,
+    vigente: () => token === sessao.token && barbearia === sessao.barbearia && perfilDeTeste === sessao.perfilDeTeste };
 }

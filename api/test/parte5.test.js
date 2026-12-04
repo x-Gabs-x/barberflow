@@ -158,7 +158,7 @@ test('banco: escote de parceiro não pode ser alterado dos 40%', async () => {
 test('migração ajusta vínculos existentes e fixa parceiros em 40%', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const sql = fs.readFileSync(path.join(__dirname, '../sql/20261110_escote_parceiros_40.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 1/20261110_escote_parceiros_40.sql'), 'utf8');
   assert.match(sql, /update public\.vinculo[\s\S]*set escote_percentual = 40[\s\S]*perfil = 'parceiro'/i);
   assert.match(sql, /before insert or update on public\.vinculo/i);
   assert.match(sql, /new\.escote_percentual := 40/i);
