@@ -55,6 +55,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState('');
   const [sinoAberto, setSinoAberto] = useState(false);
+  const [recentesFechadas, setRecentesFechadas] = useState<ReadonlySet<string>>(() => new Set());
   const [agora, setAgora] = useState(0);
 
   useEffect(() => {
@@ -100,8 +101,12 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
 
   const recentes = notificacoes.filter((n) => {
     const idade = agora - new Date(n.criado_em).getTime();
-    return !n.lida_em && idade >= 0 && idade < DURACAO_NOTIFICACAO;
+    return !n.lida_em && !recentesFechadas.has(n.id) && idade >= 0 && idade < DURACAO_NOTIFICACAO;
   });
+
+  function fecharRecentes() {
+    setRecentesFechadas((anteriores) => new Set([...anteriores, ...recentes.map((n) => n.id)]));
+  }
 
   function novoAtendimento() {
     router.navigate(perfil === 'dono' ? '/dono/novo' : '/parceiro/novo');
@@ -312,7 +317,17 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
             </View>
           ) : (
             <View style={estilos.painelNotificacoes}>
-              <Text style={estilos.rotulo}>Notificações recentes</Text>
+              <View style={estilos.linha}>
+                <Text style={estilos.rotulo}>Notificações recentes</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar notificações recentes"
+                  hitSlop={8}
+                  onPress={fecharRecentes}
+                >
+                  <Text style={[estilos.fecharPainel, estilos.fecharPainelRecentes]}>×</Text>
+                </Pressable>
+              </View>
               <ScrollView style={estilos.listaRecentes} nestedScrollEnabled>{recentes.map(itemNotificacao)}</ScrollView>
             </View>
           )}
@@ -373,6 +388,7 @@ const estilos = StyleSheet.create({
   listaNotificacoes: { maxHeight: 420 },
   listaRecentes: { maxHeight: 260 },
   fecharPainel: { color: cores.marinho, fontSize: 26, fontWeight: '600', paddingHorizontal: 8 },
+  fecharPainelRecentes: { color: cores.erro },
   notificacao: { borderTopColor: cores.borda, borderTopWidth: 1, paddingTop: 10, marginTop: 8, gap: 5 },
   notificacaoNova: { borderLeftWidth: 3, borderLeftColor: cores.cobalto, paddingLeft: 10 },
   notificacaoCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' },
