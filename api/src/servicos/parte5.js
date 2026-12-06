@@ -175,7 +175,9 @@ const formatarHistorico = (h, nomes) => ({
     : null,
 });
 
-const maisRecentePrimeiro = (a, b) => String(b.alterado_em ?? '').localeCompare(String(a.alterado_em ?? ''));
+// Compara como data (os registros podem vir com fusos diferentes: Z ou -03:00).
+const instante = (h) => Date.parse(h.alterado_em ?? '') || 0;
+const maisRecentePrimeiro = (a, b) => instante(b) - instante(a);
 
 async function historicoEscote(usuario, id) {
   const membro = await buscarVinculo(usuario, id, 'ativo');
