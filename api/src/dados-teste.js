@@ -21,10 +21,21 @@ const equipe = [
   { id: 'v3', usuario: { id: 'u8', nome_completo: 'Diego Lima' }, perfil: 'parceiro', escote_percentual: 40, status: 'aguardando' },
 ];
 
+const historicoEscote = [
+  { id: 'h1', vinculo_id: 'v1', percentual_anterior: null, percentual_novo: 100, alterado_por: 'u1', alterado_em: '2026-10-22T19:40:00-03:00' },
+  { id: 'h2', vinculo_id: 'v2', percentual_anterior: null, percentual_novo: 40, alterado_por: 'u1', alterado_em: '2026-10-23T09:00:00-03:00' },
+];
+
 const servicos = [
   { id: 's1', nome: 'Corte', preco: 30.0, ativo: true },
   { id: 's2', nome: 'Barba', preco: 20.0, ativo: true },
   { id: 's3', nome: 'Corte + barba', preco: 40.0, ativo: true },
+];
+
+const produtos = [
+  { id: 'p1', nome: 'Pomada modeladora', preco: 35.0, ativo: true },
+  { id: 'p2', nome: 'Óleo para barba', preco: 30.0, ativo: true },
+  { id: 'p3', nome: 'Shampoo anticaspa', preco: 25.0, ativo: false },
 ];
 
 const barbearia = {
@@ -39,4 +50,4 @@ const barbearia = {
   hora_fechamento: '19:00',
 };
 
-module.exports = { atendimento, equipe, servicos, barbearia };
+module.exports = { atendimento, equipe, historicoEscote, servicos, produtos, barbearia };

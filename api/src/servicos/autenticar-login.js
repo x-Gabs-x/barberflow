@@ -1,4 +1,5 @@
 const { criarClienteAuthIsolado } = require('../supabase-auth');
+const { situacaoSenhaTemporaria } = require('./senha-temporaria');
 
 function respostaErro(res, status, erro, mensagem) {
   return res.status(status).json({ erro, mensagem });
@@ -15,7 +16,7 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
     try {
       const { data: usuario, error: erroUsuario } = await supabaseAdmin
         .from('usuario')
-        .select('id, nome_completo, email')
+        .select('id, nome_completo, email, trocar_senha, senha_temporaria_expira_em')
         .eq('cpf', cpf)
         .maybeSingle();
 
@@ -45,6 +46,14 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
       const token = autenticacao?.session?.access_token;
       if (!authUserId || authUserId !== usuario.id || typeof token !== 'string' || !token) {
         return credenciaisInvalidas(res);
+      }
+
+      // Senha temporária (redefinida pelo dono): só vale até expirar e obriga a criar outra.
+      // A conferência vem depois da senha certa, para não revelar nada a quem errou a senha.
+      const senhaTemporaria = situacaoSenhaTemporaria(usuario);
+      if (senhaTemporaria === 'expirada') {
+        return respostaErro(res, 401, 'senha_temporaria_expirada',
+          'Sua senha temporária expirou. Peça ao dono da barbearia para redefinir de novo.');
       }
 
       const { data: vinculos, error: erroVinculo } = await supabaseAdmin
@@ -97,6 +106,8 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
           perfil: barbearias[0].perfil,
         },
         barbearias,
+        // true: o app deve levar a pessoa para a tela "Criar nova senha" (PATCH /me/senha).
+        trocar_senha: senhaTemporaria === 'valida',
       });
     } catch {
       return respostaErro(res, 503, 'falha_login', 'Não foi possível concluir o login. Tente novamente.');
