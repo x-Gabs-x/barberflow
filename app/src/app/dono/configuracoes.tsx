@@ -1,6 +1,6 @@
 import { ComponentRef, useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
 import Card from '../../components/Card';
@@ -31,6 +31,8 @@ export default function Configuracoes() {
   const [abertura, setAbertura] = useState('');
   const [fechamento, setFechamento] = useState('');
   const [aviso, setAviso] = useState<Aviso>(null);
+  const { width } = useWindowDimensions();
+  const layoutWeb = Platform.OS === 'web' && width >= 900;
   const rolagem = useRef<ComponentRef<typeof ScrollView>>(null);
 
   function avisar(texto: string, erro = false) {
@@ -87,6 +89,64 @@ export default function Configuracoes() {
     }
   }
 
+  async function copiarCodigo() {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('clipboard indisponível');
+      await navigator.clipboard.writeText(codigo);
+      avisar('Código copiado. Envie para quem vai entrar na equipe.');
+    } catch {
+      avisar('Não foi possível copiar automaticamente. Selecione e copie o código.', true);
+    }
+  }
+
+  if (layoutWeb) return (
+    <ScrollView ref={rolagem} style={estilos.telaWeb} contentContainerStyle={estilos.paginaWeb}>
+      <View style={estilos.cabecalhoWeb}>
+        <View style={{ gap: 4 }}>
+          <Text style={estilos.marcaWeb}>BARBEARIA  /  PREFERÊNCIAS</Text>
+          <Text style={estilos.tituloWeb}>Configurações</Text>
+          <Text style={estilos.subtituloWeb}>Dados, horários e acesso da sua barbearia.</Text>
+        </View>
+        <View style={estilos.seloPrivacidadeWeb}><Text style={estilos.seloPrivacidadeTextoWeb}>Área do proprietário</Text></View>
+      </View>
+      {aviso ? <View style={[estilos.avisoWeb, aviso.erro ? estilos.avisoErro : estilos.avisoOk]}><Text style={{ color: aviso.erro ? cores.erro : cores.ok, fontWeight: '600' }}>{aviso.texto}</Text></View> : null}
+      <View style={estilos.gradeWeb}>
+        <View style={estilos.dadosWeb}>
+          <View style={estilos.cartaoWeb}>
+            <View style={estilos.tituloLinhaWeb}><View style={estilos.numeroSecaoWeb}><Text style={estilos.numeroSecaoTextoWeb}>01</Text></View><View style={{ flex: 1, gap: 3 }}><Text style={estilos.tituloCartaoWeb}>Dados da barbearia</Text><Text style={estilos.descricaoWeb}>Informações exibidas para a sua equipe.</Text></View></View>
+            <Campo rotulo="Nome da barbearia" valor={nome} onChangeText={setNome} placeholder="Nome da barbearia" />
+            <View style={estilos.linhaCamposWeb}>
+              <View style={{ flex: 1 }}><Campo rotulo="Telefone (opcional)" valor={telefone} onChangeText={setTelefone} keyboardType="phone-pad" placeholder="(00) 00000-0000" /></View>
+              <View style={{ flex: 1 }}><Campo rotulo="Cidade (opcional)" valor={cidade} onChangeText={setCidade} placeholder="Cidade" /></View>
+            </View>
+          </View>
+          <View style={estilos.cartaoWeb}>
+            <View style={estilos.tituloLinhaWeb}><View style={estilos.numeroSecaoWeb}><Text style={estilos.numeroSecaoTextoWeb}>02</Text></View><View style={{ flex: 1, gap: 3 }}><Text style={estilos.tituloCartaoWeb}>Horário de funcionamento</Text><Text style={estilos.descricaoWeb}>A agenda considera este intervalo como horário padrão.</Text></View></View>
+            <View style={estilos.linhaCamposWeb}>
+              <View style={{ flex: 1 }}><Campo rotulo="Abre às" valor={abertura} onChangeText={setAbertura} placeholder="08:00" /></View>
+              <View style={{ flex: 1 }}><Campo rotulo="Fecha às" valor={fechamento} onChangeText={setFechamento} placeholder="19:00" /></View>
+            </View>
+            <View style={estilos.faixaInfoWeb}><Text style={estilos.faixaInfoTextoWeb}>Use o formato 24 horas. Exemplo: 08:00 às 19:00.</Text></View>
+          </View>
+          <Pressable accessibilityRole="button" onPress={() => { void salvar(); }} style={({ pressed }) => [estilos.botaoSalvarWeb, pressed && estilos.botaoPressionadoWeb]}><Text style={estilos.botaoSalvarTextoWeb}>Salvar alterações</Text></Pressable>
+        </View>
+        <View style={estilos.colunaCodigoWeb}>
+          <View style={estilos.cartaoCodigoWeb}>
+            <View style={estilos.numeroSecaoClaroWeb}><Text style={estilos.numeroSecaoTextoClaroWeb}>03</Text></View>
+            <Text style={estilos.tituloCodigoWeb}>Código da equipe</Text>
+            <Text style={estilos.descricaoCodigoWeb}>Compartilhe este código para que parceiros e recepção solicitem acesso.</Text>
+            <View style={estilos.codigoBoxWeb}><Text selectable style={estilos.codigoWeb}>{codigo || '—'}</Text></View>
+            <Pressable accessibilityRole="button" onPress={() => { void copiarCodigo(); }} style={({ pressed }) => [estilos.botaoCopiarWeb, pressed && estilos.botaoCopiarPressionadoWeb]}><Text style={estilos.botaoCopiarTextoWeb}>Copiar código</Text></Pressable>
+            <View style={estilos.divisorWeb} />
+            <Text style={estilos.descricaoCodigoWeb}>Gerar outro código invalida o atual para novos pedidos. Quem já está na equipe mantém o acesso.</Text>
+            <Pressable accessibilityRole="button" onPress={() => { void novoCodigo(); }} style={({ pressed }) => [estilos.botaoNovoCodigoWeb, pressed && estilos.botaoNovoCodigoPressionadoWeb]}><Text style={estilos.botaoNovoCodigoTextoWeb}>Gerar novo código</Text></Pressable>
+          </View>
+          <View style={estilos.dicaWeb}><Text style={estilos.dicaTituloWeb}>Acesso seguro</Text><Text style={estilos.descricaoWeb}>Apenas o proprietário pode visualizar e renovar o código da equipe.</Text></View>
+        </View>
+      </View>
+    </ScrollView>
+  );
+
   return (
     <ScrollView ref={rolagem} style={{ backgroundColor: cores.fundo }} contentContainerStyle={{ padding: 20, gap: 16 }}>
       {aviso ? (
@@ -127,6 +187,46 @@ export default function Configuracoes() {
 }
 
 const estilos = StyleSheet.create({
+  telaWeb: { flex: 1, backgroundColor: cores.fundo },
+  paginaWeb: { width: '100%', maxWidth: 1320, alignSelf: 'center', paddingHorizontal: 36, paddingVertical: 30, gap: 22 },
+  cabecalhoWeb: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  marcaWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
+  tituloWeb: { color: cores.marinho, fontSize: 32, lineHeight: 38, fontWeight: '800' },
+  subtituloWeb: { color: cores.textoSuave, fontSize: 15 },
+  seloPrivacidadeWeb: { backgroundColor: cores.acentoFundo, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 },
+  seloPrivacidadeTextoWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '700' },
+  gradeWeb: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
+  dadosWeb: { flex: 1, minWidth: 480, gap: 14 },
+  colunaCodigoWeb: { width: 310, gap: 14 },
+  cartaoWeb: { backgroundColor: cores.branco, borderColor: cores.borda, borderWidth: 1, borderRadius: 16, padding: 20, gap: 16 },
+  tituloLinhaWeb: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  numeroSecaoWeb: { width: 36, height: 36, borderRadius: 11, backgroundColor: cores.acentoFundo, alignItems: 'center', justifyContent: 'center' },
+  numeroSecaoTextoWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '800' },
+  tituloCartaoWeb: { color: cores.marinho, fontSize: 17, fontWeight: '700' },
+  descricaoWeb: { color: cores.textoSuave, fontSize: 13, lineHeight: 19 },
+  linhaCamposWeb: { flexDirection: 'row', gap: 14 },
+  faixaInfoWeb: { backgroundColor: cores.fundo, borderRadius: 9, padding: 11 },
+  faixaInfoTextoWeb: { color: cores.textoSuave, fontSize: 12 },
+  botaoSalvarWeb: { minHeight: 46, borderRadius: 10, backgroundColor: cores.cobalto, alignItems: 'center', justifyContent: 'center' },
+  botaoPressionadoWeb: { backgroundColor: cores.royal, transform: [{ scale: 0.99 }] },
+  botaoSalvarTextoWeb: { color: cores.branco, fontSize: 14, fontWeight: '700' },
+  cartaoCodigoWeb: { backgroundColor: cores.marinho, borderRadius: 16, padding: 20, gap: 13 },
+  numeroSecaoClaroWeb: { width: 36, height: 36, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  numeroSecaoTextoClaroWeb: { color: cores.branco, fontSize: 12, fontWeight: '800' },
+  tituloCodigoWeb: { color: cores.branco, fontSize: 20, fontWeight: '700' },
+  descricaoCodigoWeb: { color: '#D1D9E6', fontSize: 13, lineHeight: 19 },
+  codigoBoxWeb: { backgroundColor: 'rgba(255,255,255,0.09)', padding: 13, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  codigoWeb: { color: cores.branco, fontSize: 21, fontWeight: '800', letterSpacing: 1.2, textAlign: 'center' },
+  botaoCopiarWeb: { minHeight: 42, borderRadius: 9, backgroundColor: cores.cobalto, alignItems: 'center', justifyContent: 'center' },
+  botaoCopiarPressionadoWeb: { backgroundColor: cores.royal },
+  botaoCopiarTextoWeb: { color: cores.branco, fontSize: 13, fontWeight: '700' },
+  divisorWeb: { height: 1, backgroundColor: 'rgba(255,255,255,0.16)' },
+  botaoNovoCodigoWeb: { minHeight: 42, borderRadius: 9, borderWidth: 1, borderColor: '#8290A5', alignItems: 'center', justifyContent: 'center' },
+  botaoNovoCodigoPressionadoWeb: { backgroundColor: 'rgba(255,255,255,0.10)' },
+  botaoNovoCodigoTextoWeb: { color: cores.branco, fontSize: 13, fontWeight: '700' },
+  dicaWeb: { padding: 15, borderRadius: 13, backgroundColor: cores.acentoFundo, gap: 5 },
+  dicaTituloWeb: { color: cores.cobalto, fontSize: 13, fontWeight: '700' },
+  avisoWeb: { padding: 12, borderRadius: 10, backgroundColor: cores.okFundo },
   titulo: { fontSize: 17, fontWeight: '600', color: cores.marinho },
   cartaoCodigo: { backgroundColor: cores.marinho, borderRadius: raio.card, padding: 20, gap: 8 },
   codigo: { color: cores.acento, fontSize: 28, fontWeight: '700', letterSpacing: 2 },

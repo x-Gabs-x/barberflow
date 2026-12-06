@@ -22,11 +22,11 @@ function Navegador() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen
         name="acesso/login"
-        options={Platform.OS === 'web' ? { presentation: 'transparentModal', detachPreviousScreen: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
+        options={Platform.OS === 'web' ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
       />
       <Stack.Screen
         name="acesso/cadastro"
-        options={Platform.OS === 'web' ? { presentation: 'transparentModal', detachPreviousScreen: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
+        options={Platform.OS === 'web' ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
       />
     </Stack>
   );

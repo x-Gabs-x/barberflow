@@ -41,6 +41,19 @@ test('recepção não valida revisão antiga; correção sem alterar total conse
   assert.throws(()=>demo.recepcaoEditar(recepcao,a.id,'validar',{revisao:b.revisao}),e=>e.codigo==='revisao_desatualizada');
   assert.equal(demo.recepcaoEditar(recepcao,a.id,'validar',{revisao:c.revisao}).status,'validado_recepcao');
 });
+
+test('modo de teste: dono corrige e valida diretamente sem nova validacao da recepcao',()=>{
+  const dono=req('dono-correcao','dono'), a=venda(dono);
+  const comprovado=demo.comprovante(dono,a.id,arquivo);
+  const validado=demo.recepcaoEditar(recepcao,a.id,'validar',{revisao:comprovado.revisao});
+  const corrigido=demo.recepcaoEditar(dono,a.id,'corrigir',{observacoes:'Revisar pagamento'});
+  assert.equal(corrigido.status,'registrado');
+  assert.equal(corrigido.observacoes,'Revisar pagamento');
+  assert.equal(corrigido.comprovante_anexado,true);
+  assert.notEqual(corrigido.revisao,validado.revisao);
+  assert.equal(demo.recepcaoEditar(dono,a.id,'validar',{revisao:corrigido.revisao}).status,'validado_dono');
+});
+
 test('mudar total invalida comprovante anterior, exige anexar de novo; falha não altera revisão',()=>{
   const r=req('total-demo'), a=venda(r), b=demo.comprovante(r,a.id,arquivo);
   assert.throws(()=>demo.salvar(r,a.id,{valor_recebido:1}),e=>e.codigo==='valor_recebido_insuficiente');
@@ -132,4 +145,13 @@ test('fechamento demo soma apenas vendas validadas na competência original e in
   assert.deepEqual([resumo.total,resumo.total_servicos,resumo.total_produtos,resumo.total_barbearia],[110,50,60,66]);
   assert.deepEqual(resumo.caixa,{dinheiro_recebido:150,troco:40,saldo_dinheiro:110});
   assert.equal(fechamento.resumo(dono,'2026-12-11').total,0);
+});
+
+test('SQL da devolucao e correcao do dono devolve para pendentes e limpa comprovantes alterados',()=>{
+  const sql=fs.readFileSync(path.join(__dirname,'../sql/Fase 2/20261206_z_devolucao_correcao_dono.sql'),'utf8');
+  assert.match(sql,/perfil in \('recepcao', 'dono'\)/);
+  assert.match(sql,/v_status not in \('registrado', 'validado_recepcao', 'validado_dono'\)/);
+  assert.match(sql,/status = case when v_perfil = 'dono' then 'registrado'/);
+  assert.match(sql,/status in \('validado_recepcao', 'validado_dono'\)/);
+  assert.match(sql,/status = 'registrado', validado_recepcao_por = null/);
 });

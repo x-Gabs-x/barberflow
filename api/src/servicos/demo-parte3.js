@@ -180,8 +180,9 @@ function recepcaoEditar(req, id, acao, dados) {
     if (!a.comprovante_anexado) throw falha(409, 'comprovante_obrigatorio', 'Anexe um comprovante antes da validação.');
     a.status = req.usuario.perfil === 'dono' ? 'validado_dono' : 'validado_recepcao';
   } else if (acao === 'corrigir') {
-    if (req.usuario.perfil !== 'recepcao') throw falha(403, 'sem_permissao', 'Somente a recepção corrige.');
-    if (a.status !== 'registrado') throw falha(409, 'status_invalido', 'Atendimento indisponível para correção.');
+    const dono = req.usuario.perfil === 'dono';
+    if (!dono && req.usuario.perfil !== 'recepcao') throw falha(403, 'sem_permissao', 'Perfil sem permissao para corrigir.');
+    if (dono ? !['registrado', 'validado_recepcao', 'validado_dono'].includes(a.status) : a.status !== 'registrado') throw falha(409, 'status_invalido', 'Atendimento indisponivel para correcao.');
     if (a.pagamentos && !dados.pagamentos && (Object.hasOwn(dados,'forma_pagamento') || Object.hasOwn(dados,'nsu'))) throw falha(400,'pagamentos_invalidos','Confira as formas, valores e parcelas do pagamento.');
     if (dados.pagamentos) {
       if (Object.hasOwn(dados,'forma_pagamento') || Object.hasOwn(dados,'nsu')) throw falha(400,'pagamentos_invalidos','Confira as formas, valores e parcelas do pagamento.');
@@ -198,6 +199,11 @@ function recepcaoEditar(req, id, acao, dados) {
     }
     for (const campo of ['observacoes', 'forma_pagamento', 'nsu']) {
       if (Object.hasOwn(dados, campo)) a[campo] = dados[campo];
+    }
+    if (dono) {
+      a.status = 'registrado';
+      a.validado_recepcao_por = null; a.validado_recepcao_em = null;
+      a.validado_dono_por = null; a.validado_dono_em = null;
     }
   } else if (acao === 'rejeitar') {
     if (a.status !== 'registrado' && !(req.usuario.perfil === 'dono' && a.status === 'validado_recepcao'))

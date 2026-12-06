@@ -8,6 +8,8 @@ import { ErroApi, errosPorCampo } from '../../api/cliente';
 import { fechamentoApi, ResumoFechamento } from '../../api/fechamento';
 import { Atendimento, dataLocal, diaPorExtenso, dinheiro, horaLocal, mensagemErro, mudarDia, statusNome } from '../../api/parte3';
 import { validacaoApi } from '../../api/validacao';
+import PagamentoEditor from '../../components/PagamentoEditor';
+import { linhasDoAtendimento, montarPagamentosRecebidos, LinhaPagamento } from '../../api/pagamentos-detalhados';
 import { detalhesPagamento } from '../../api/pagamentos-detalhados';
 import { cores, raio } from '../../theme';
 
@@ -27,6 +29,9 @@ export default function Tela() {
   const [resumo, setResumo] = useState<ResumoFechamento | null>(null);
   const [atendimentos, setAtendimentos] = useState<Atendimento[]>([]);
   const [atendimentoAberto, setAtendimentoAberto] = useState<string | null>(null);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [observacoesEdicao, setObservacoesEdicao] = useState('');
+  const [pagamentosEdicao, setPagamentosEdicao] = useState<LinhaPagamento[]>([]);
   const [justificativa, setJustificativa] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [executando, setExecutando] = useState(false);
@@ -95,6 +100,33 @@ export default function Tela() {
     } finally {
       setExecutando(false);
     }
+  }
+
+  function iniciarEdicao(atendimento: Atendimento) {
+    setEditandoId(atendimento.id);
+    setObservacoesEdicao(atendimento.observacoes || '');
+    setPagamentosEdicao(linhasDoAtendimento(atendimento));
+  }
+
+  async function salvarCorrecao(atendimento: Atendimento) {
+    if (executando) return;
+    setExecutando(true); setErro(''); setAviso('');
+    try {
+      const pagamentosMudaram = JSON.stringify(pagamentosEdicao) !== JSON.stringify(linhasDoAtendimento(atendimento));
+      const atualizado = await validacaoApi.corrigir(atendimento.id, {
+        observacoes: observacoesEdicao,
+        ...(pagamentosMudaram ? { pagamentos: montarPagamentosRecebidos(pagamentosEdicao, atendimento.valor_total) } : {}),
+      });
+      setAtendimentos((lista) => lista.map((item) => item.id === atualizado.id ? atualizado : item));
+      setEditandoId(null); setAtendimentoAberto(atendimento.id);
+      setAviso(pagamentosMudaram
+        ? 'Correção salva. O dono pode validar diretamente após anexar um novo comprovante, pois o pagamento mudou.'
+        : 'Correção salva. O dono pode validar o atendimento diretamente, sem uma nova validação da recepção.');
+      setVersao((atual) => atual + 1);
+    } catch (e) {
+      setErro(mensagemErro(e));
+      if (e instanceof ErroApi) setErrosCampo(errosPorCampo(e));
+    } finally { setExecutando(false); }
   }
 
   async function validarAtendimento(atendimento: Atendimento) {
@@ -300,12 +332,26 @@ export default function Tela() {
                               <Text style={estilos.link}>Abrir comprovante para conferir ↗</Text>
                             </Pressable>
                           ) : <Text style={estilos.comprovanteFalta}>Nenhum comprovante foi anexado.</Text>}
+                          {editandoId === atendimento.id ? (
+                            <View style={estilos.edicaoDono}>
+                              <Text style={estilos.nome}>Corrigir conferência</Text>
+                              <Text style={estilos.suave}>Depois de salvar, o dono pode validar o atendimento diretamente. Se alterar o pagamento, será necessário anexar um novo comprovante.</Text>
+                              <Campo rotulo="Observa??es" valor={observacoesEdicao} onChangeText={setObservacoesEdicao} placeholder="Observa??es do atendimento" />
+                              <Text style={estilos.nome}>Formas de pagamento</Text>
+                              <PagamentoEditor linhas={pagamentosEdicao} onChange={setPagamentosEdicao} total={atendimento.valor_total} desabilitado={executando} />
+                              <Botao titulo={executando ? 'Salvando...' : 'Salvar correção'} desabilitado={executando} onPress={() => { void salvarCorrecao(atendimento); }} />
+                              <Botao titulo="Cancelar edição" variante="secundario" desabilitado={executando} onPress={() => setEditandoId(null)} />
+                            </View>
+                          ) : null}
                           {atendimento.status === 'registrado' ? (
                             <Botao
                               titulo={validandoId === atendimento.id ? 'Validando…' : 'Validar atendimento'}
                               desabilitado={Boolean(validandoId) || !atendimento.comprovante_anexado}
                               onPress={() => { void validarAtendimento(atendimento); }}
                             />
+                          ) : null}
+                          {resumo.status === 'aberto' && editandoId !== atendimento.id && ['registrado', 'validado_recepcao', 'validado_dono'].includes(atendimento.status) ? (
+                            <Botao titulo="Corrigir atendimento" variante="secundario" onPress={() => iniciarEdicao(atendimento)} />
                           ) : null}
                         </View>
                       ) : null}
@@ -320,23 +366,18 @@ export default function Tela() {
             <Card>
               <Text style={estilos.secao}>Confirmar fechamento</Text>
               <Text style={estilos.suave}>A confirmação atualiza os atendimentos e o fechamento em uma única operação.</Text>
-              <Botao titulo={executando ? 'Confirmando…' : 'Confirmar dia'} desabilitado={executando || carregando} onPress={confirmar} />
+              <Botao titulo={executando ? 'Confirmando...' : 'Confirmar dia'} desabilitado={executando || carregando} onPress={confirmar} />
             </Card>
-          ) : (
+          ) : null}
+          {atendimentos.some((a) => a.status === 'validado_recepcao' || a.status === 'validado_dono') ? (
             <Card>
-              <Text style={estilos.secao}>Devolver à recepção</Text>
-              <Text style={estilos.suave}>Os atendimentos deste dia voltarão para validação da recepção. A justificativa é obrigatória.</Text>
-              <Campo
-                rotulo="Justificativa"
-                valor={justificativa}
-                onChangeText={(valor) => { setJustificativa(valor); setErrosCampo((atuais) => ({ ...atuais, justificativa: '' })); }}
-                placeholder="Explique o motivo da devolução"
-                erro={errosCampo.justificativa}
-              />
+              <Text style={estilos.secao}>Devolver para nova conferência</Text>
+              <Text style={estilos.suave}>Os atendimentos validados deste dia voltarão como pendentes para a recepção. A justificativa ? obrigatória.</Text>
+              <Campo rotulo="Justificativa" valor={justificativa} onChangeText={(valor) => { setJustificativa(valor); setErrosCampo((atuais) => ({ ...atuais, justificativa: '' })); }} placeholder="Explique o motivo da devolução" erro={errosCampo.justificativa} />
               <Text style={estilos.contador}>{justificativa.length}/300</Text>
-              <Botao variante="perigo" titulo={executando ? 'Devolvendo…' : 'Devolver dia'} desabilitado={executando || carregando || justificativa.length > 300} onPress={devolver} />
+              <Botao variante="perigo" titulo={executando ? 'Devolvendo...' : 'Devolver para a recepção'} desabilitado={executando || carregando || justificativa.length > 300} onPress={devolver} />
             </Card>
-          )}
+          ) : null}
         </>
       ) : null}
     </ScrollView>
@@ -387,6 +428,7 @@ const estilos = StyleSheet.create({
   rejeitado: { backgroundColor: cores.erroFundo, color: cores.erro },
   listaAtendimentos: { flexGrow: 0 },
   atendimento: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, marginTop: 14, gap: 12 },
+  edicaoDono: { gap: 12, padding: 14, backgroundColor: cores.fundo, borderRadius: raio.campo },
   detalhesAtendimento: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, gap: 10 },
   comprovanteOk: { color: cores.ok, fontSize: 12, fontWeight: '700' },
   comprovanteFalta: { color: cores.erro, fontSize: 12, fontWeight: '700' },

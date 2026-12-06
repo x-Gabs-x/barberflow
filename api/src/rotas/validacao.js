@@ -28,7 +28,7 @@ router.post('/:id/rejeitar', exigirPerfil('recepcao', 'dono'), validar(parametro
   try { return res.json(await validacao.executar(req.usuario, req.params.id, 'rejeitar', req.body)); }
   catch (e) { return parte3.responderFalha(res, e); }
 });
-router.patch('/:id/corrigir', exigirPerfil('recepcao'), validar(parametroId, 'params'), validar(correcao), async (req, res) => {
+router.patch('/:id/corrigir', exigirPerfil('recepcao', 'dono'), validar(parametroId, 'params'), validar(correcao), async (req, res) => {
   try { return res.json(await validacao.executar(req.usuario, req.params.id, 'corrigir', req.body)); }
   catch (e) { return parte3.responderFalha(res, e); }
 });

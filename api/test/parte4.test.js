@@ -84,7 +84,22 @@ test('modo de teste confirma os valores e devolve os atendimentos à recepção'
   await fechamento.confirmar(dono, data);
   assert.equal(demoAtendimentos.obter(parceiro, atendimento.id).status, 'validado_dono');
   await fechamento.devolver(dono, data, 'Conferir novamente');
-  assert.equal(demoAtendimentos.obter(parceiro, atendimento.id).status, 'validado_recepcao');
+  assert.equal(demoAtendimentos.obter(parceiro, atendimento.id).status, 'registrado');
+});
+
+test('devolver um fechamento aberto envia atendimentos validados de volta a pendentes', async () => {
+  const data = '2026-11-08';
+  const parceiro = { usuario: { id: 'usuario-de-teste', perfil: 'parceiro' } };
+  const recepcao = { usuario: { id: 'usuario-de-teste', perfil: 'recepcao' } };
+  const dono = { id: 'usuario-de-teste', perfil: 'dono' };
+  const atendimento = demoAtendimentos.iniciar(parceiro, `${data}T13:00:00-03:00`);
+  const cliente = demoAtendimentos.cadastrarCliente({ cpf: '22233344456', nome_completo: 'Cliente retorno' });
+  demoAtendimentos.salvar(parceiro, atendimento.id, { cliente_id: cliente.id, servicos: ['s3'], forma_pagamento: 'pix' });
+  demoAtendimentos.salvar(parceiro, atendimento.id, { fim: `${data}T13:30:00-03:00` }, true);
+  demoAtendimentos.comprovante(parceiro, atendimento.id);
+  demoValidacao.atualizar(recepcao, atendimento.id, 'validar');
+  await fechamento.devolver(dono, data, 'Revisar comprovante');
+  assert.equal(demoAtendimentos.obter(parceiro, atendimento.id).status, 'registrado');
 });
 
 test('SQL faz confirmação e devolução na mesma transação e filtra o estabelecimento', () => {

@@ -136,6 +136,8 @@ export default function TelaLogin() {
                 onChangeText={setSenha}
                 placeholder="Sua senha"
                 secureTextEntry
+                returnKeyType="go"
+                onSubmitEditing={() => { void entrar(); }}
                 erro={erros.senha}
               />
               {mensagemErro ? <Text accessibilityRole="alert" style={estilos.erroGeral}>{erros.geral ?? mensagemErro}</Text> : null}

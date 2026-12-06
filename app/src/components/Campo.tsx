@@ -14,9 +14,11 @@ type Props = {
   erro?: string;
   editavel?: boolean;
   maxLength?: number;
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  returnKeyType?: TextInputProps['returnKeyType'];
 };
 
-export default function Campo({ rotulo, valor, onChangeText, placeholder, secureTextEntry, keyboardType, autoCapitalize, erro, editavel = true, maxLength }: Props) {
+export default function Campo({ rotulo, valor, onChangeText, placeholder, secureTextEntry, keyboardType, autoCapitalize, erro, editavel = true, maxLength, onSubmitEditing, returnKeyType }: Props) {
   const [senhaVisivel, setSenhaVisivel] = useState(false);
   return (
     <View style={{ gap: 6 }}>
@@ -25,6 +27,8 @@ export default function Campo({ rotulo, valor, onChangeText, placeholder, secure
         <TextInput
           editable={editavel}
           maxLength={maxLength}
+          onSubmitEditing={onSubmitEditing}
+          returnKeyType={returnKeyType}
           value={valor}
           onChangeText={onChangeText}
           placeholder={placeholder}

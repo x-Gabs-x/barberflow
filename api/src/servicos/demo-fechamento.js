@@ -77,14 +77,15 @@ function confirmar(usuario, dia) {
 function devolver(usuario, dia, justificativa) {
   validarDono(usuario);
   const chave = chaveDia(dia);
-  if (fechamentos.get(chave)?.status !== 'confirmado') {
+  const status = fechamentos.get(chave)?.status || 'aberto';
+  if (!['aberto', 'confirmado'].includes(status)) {
     throw falha(409, 'fechamento_status_invalido', 'O fechamento foi alterado e não pode mais receber esta ação.');
   }
   if (!justificativa.trim() || justificativa.length > 300) {
     throw falha(400, 'justificativa_invalida', 'Informe uma justificativa com até 300 caracteres.');
   }
   for (const a of dados.listar(dia, { usuario })) {
-    if (a.status === 'validado_dono') dados.definirStatus(a.id, 'validado_recepcao');
+    if (a.status === 'validado_dono' || a.status === 'validado_recepcao') dados.definirStatus(a.id, 'registrado');
   }
   fechamentos.set(chave, { status: 'aberto', justificativa });
   return { ok: true, data: dia, status: 'aberto', demonstracao: true };

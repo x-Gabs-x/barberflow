@@ -7,6 +7,7 @@ export type CorrecaoRecepcao = {
   nsu?: string | null;
 };
 export const validacaoApi = {
+  corrigir: (id: string, dados: CorrecaoRecepcao) => api.patch<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/corrigir`, dados),
   validar: (id: string, revisao: string) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/validar`, { revisao }),
 };
 
