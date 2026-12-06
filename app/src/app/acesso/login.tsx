@@ -78,7 +78,14 @@ export default function TelaLogin() {
         contentContainerStyle={estilos.conteudo}
       >
         <View style={estilos.cartao}>
-          <Text style={estilos.marca}>BARBERFLOW</Text>
+          <View style={estilos.cabecalho}>
+            <Text style={estilos.marca}>BARBERFLOW</Text>
+            {Platform.OS === 'web' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Fechar login" onPress={() => router.back()} style={estilos.fechar}>
+                <Text style={estilos.textoFechar}>×</Text>
+              </Pressable>
+            ) : null}
+          </View>
           <Text style={estilos.titulo}>{resposta ? 'Escolha sua barbearia' : 'Acesse sua conta'}</Text>
           <Text style={estilos.subtitulo}>
             {resposta
@@ -126,7 +133,7 @@ export default function TelaLogin() {
                 erro={erros.senha}
               />
               {mensagemErro ? <Text accessibilityRole="alert" style={estilos.erroGeral}>{erros.geral ?? mensagemErro}</Text> : null}
-              <Botao titulo={carregando ? 'Entrando…' : 'Entrar'} onPress={entrar} desabilitado={carregando} corPrincipal={cores.dourado} corTextoPrincipal={cores.marinho} />
+              <Botao titulo={carregando ? 'Entrando…' : 'Entrar'} onPress={entrar} desabilitado={carregando} corPrincipal={cores.cobalto} corTextoPrincipal={carregando ? cores.marinho : cores.branco} />
               <View style={estilos.rodape}>
                 <Text style={estilos.textoRodape}>Ainda não tem conta?</Text>
                 <Pressable onPress={() => router.push('/acesso/cadastro')} accessibilityRole="link">
@@ -142,10 +149,13 @@ export default function TelaLogin() {
 }
 
 const estilos = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: cores.fundo },
+  tela: { flex: 1, backgroundColor: Platform.OS === 'web' ? 'rgba(4,8,15,0.72)' : cores.fundo },
   conteudo: { flexGrow: 1, justifyContent: 'center', padding: 20, paddingVertical: 32 },
   cartao: { width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: cores.branco, borderRadius: raio.card, padding: 24, gap: 12, borderWidth: 1, borderColor: cores.borda },
-  marca: { color: cores.dourado, fontSize: 13, fontWeight: '800', letterSpacing: 2 },
+  marca: { color: cores.cobalto, fontSize: 13, fontWeight: '800', letterSpacing: 2 },
+  cabecalho: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fechar: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#E9EEF6' },
+  textoFechar: { color: cores.marinho, fontSize: 25, lineHeight: 29 },
   titulo: { color: cores.marinho, fontSize: 28, lineHeight: 34, fontWeight: '700' },
   subtitulo: { color: cores.textoSuave, fontSize: 15, lineHeight: 22, marginBottom: 8 },
   formulario: { gap: 18 },
@@ -155,9 +165,9 @@ const estilos = StyleSheet.create({
   opcaoTexto: { gap: 4 },
   nomeBarbearia: { color: cores.texto, fontSize: 16, fontWeight: '600' },
   perfil: { color: cores.textoSuave, fontSize: 13 },
-  seta: { color: cores.dourado, fontSize: 28, lineHeight: 30 },
+  seta: { color: cores.cobalto, fontSize: 28, lineHeight: 30 },
   erroGeral: { color: cores.erro, backgroundColor: cores.erroFundo, borderRadius: 8, padding: 12, fontSize: 14, lineHeight: 20 },
   rodape: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 2 },
   textoRodape: { color: cores.textoSuave, fontSize: 14 },
-  link: { color: cores.dourado, fontSize: 14, fontWeight: '700' },
+  link: { color: cores.cobalto, fontSize: 14, fontWeight: '700' },
 });

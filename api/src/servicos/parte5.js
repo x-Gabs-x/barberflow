@@ -48,12 +48,13 @@ const numeroOuNulo =(v) => (v === null || v === undefined ? null : Number(v));
 
 // ---------- Equipe ----------
 
-const camposVinculo = 'id,perfil,status,escote_percentual,usuario:usuario!vinculo_usuario_id_fkey(id,nome_completo)';
+const camposVinculo = 'id,perfil,status,escote_percentual,usuario:usuario!vinculo_usuario_id_fkey(id,nome_completo,telefone)';
+const historicoEscoteDemo = [];
 
 function formatarMembro(v) {
   return {
     id: v.id,
-    usuario: { id: v.usuario.id, nome_completo: v.usuario.nome_completo },
+    usuario: { id: v.usuario.id, nome_completo: v.usuario.nome_completo, telefone: v.usuario.telefone ?? null },
     perfil: v.perfil,
     escote_percentual: numeroOuNulo(v.escote_percentual),
     status: v.status,
@@ -68,6 +69,24 @@ async function listarEquipe(usuario, status) {
     .order('criado_em', { ascending: true });
   conferirBanco(error);
   return data.map(formatarMembro);
+}
+
+async function listarHistoricoEscote(usuario) {
+  if (ehDemo(usuario)) return historicoEscoteDemo;
+  const equipe = await listarEquipe(usuario, 'ativo');
+  const ids = equipe.filter((m) => m.perfil === 'parceiro').map((m) => m.id);
+  if (!ids.length) return [];
+  const nomes = new Map(equipe.map((m) => [m.id, m.usuario.nome_completo]));
+  const { data, error } = await supabase.from('historico_escote')
+    .select('vinculo_id,percentual_anterior,percentual_novo')
+    .in('vinculo_id', ids);
+  conferirBanco(error);
+  return data.map((item) => ({
+    vinculo_id: item.vinculo_id,
+    nome: nomes.get(item.vinculo_id) ?? 'Barbeiro',
+    percentual_anterior: numeroOuNulo(item.percentual_anterior),
+    percentual_novo: numeroOuNulo(item.percentual_novo),
+  }));
 }
 
 async function buscarVinculo(usuario, id, status) {
@@ -103,7 +122,11 @@ async function atualizarVinculo(usuario, id, statusAtual, mudancas) {
 }
 
 async function registrarEscote(usuario, vinculoId, anterior, novo) {
-  if (ehDemo(usuario)) return;
+  if (ehDemo(usuario)) {
+    const membro = dados.equipe.find((item) => item.id === vinculoId);
+    historicoEscoteDemo.push({ vinculo_id: vinculoId, nome: membro?.usuario.nome_completo ?? 'Barbeiro', percentual_anterior: anterior, percentual_novo: novo });
+    return;
+  }
   const { error } = await supabase.from('historico_escote').insert({
     vinculo_id: vinculoId,
     percentual_anterior: anterior,
@@ -135,7 +158,10 @@ async function alterarEscote(usuario, id, percentual) {
     throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
   }
   if (membro.perfil === 'parceiro') {
-    throw falha(400, 'escote_fixo', 'O escote dos barbeiros é fixo em 40%.');
+    const anterior = membro.escote_percentual;
+    await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
+    if (anterior !== percentual) await registrarEscote(usuario, id, anterior, percentual);
+    return { ok: true, escote_percentual: percentual };
   }
   throw falha(400, 'escote_fixo', 'O escote do dono é fixo em 100% nos atendimentos que ele realiza.');
 }
@@ -259,7 +285,7 @@ async function gerarNovoCodigo(usuario) {
 
 module.exports = {
   responder, responderFalha,
-  listarEquipe, aprovarPedido, recusarPedido, alterarEscote, removerMembro,
+  listarEquipe, listarHistoricoEscote, aprovarPedido, recusarPedido, alterarEscote, removerMembro,
   listarServicos, criarServico, editarServico,
   obterBarbearia, editarBarbearia, gerarNovoCodigo,
 };

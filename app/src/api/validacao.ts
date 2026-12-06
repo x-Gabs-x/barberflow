@@ -6,9 +6,13 @@ export type CorrecaoRecepcao = {
   forma_pagamento?: 'dinheiro' | 'pix' | 'cartao';
   nsu?: string | null;
 };
+export const validacaoApi = {
+  validar: (id: string, revisao: string) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/validar`, { revisao }),
+};
+
 export const recepcaoApi = {
   listar: (dia: string) => api.get<Atendimento[]>(`/atendimentos?data=${encodeURIComponent(dia)}`),
-  validar: (id: string, revisao: string) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/validar`, { revisao }),
+  validar: validacaoApi.validar,
   rejeitar: (id: string, justificativa: string) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/rejeitar`, { justificativa }),
   corrigir: (id: string, dados: CorrecaoRecepcao) => api.patch<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/corrigir`, dados),
 };

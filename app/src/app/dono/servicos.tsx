@@ -1,4 +1,5 @@
-import { ComponentRef, useEffect, useRef, useState } from 'react';
+import { ComponentRef, useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
@@ -44,10 +45,12 @@ export default function Servicos() {
     setPrecos(valores);
   }
 
-  useEffect(() => {
-    api.get<Servico[]>('/servicos').then(preencher)
-      .catch((e) => setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }));
-  }, []);
+  useFocusEffect(useCallback(() => {
+    let ativo = true;
+    api.get<Servico[]>('/servicos').then((lista) => { if (ativo) preencher(lista); })
+      .catch((e) => { if (ativo) setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }); });
+    return () => { ativo = false; };
+  }, []));
 
   async function salvarPreco(servico: Servico) {
     const preco = lerPreco(precos[servico.id]);
@@ -138,7 +141,7 @@ export default function Servicos() {
 const estilos = StyleSheet.create({
   secao: { fontSize: 20, fontWeight: '700', color: cores.marinho, marginTop: 4 },
   titulo: { fontSize: 17, fontWeight: '600', color: cores.texto },
-  preco: { fontSize: 22, fontWeight: '700', color: cores.cobalto, marginTop: 2 },
+  preco: { fontSize: 22, fontWeight: '700', color: cores.acento, marginTop: 2 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },

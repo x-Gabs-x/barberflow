@@ -37,7 +37,7 @@ test('recepção só valida depois de comprovante e não altera valores em corre
   demo.salvar(parceiro, a.id, { fim: '2026-11-09T14:00:00-03:00' }, true);
   assert.equal(recepcao.listar(atendente, { data: '2026-11-09' }).find((x) => x.id === a.id).valor_total, 40);
   assert.throws(() => recepcao.atualizar(atendente, a.id, 'validar'), (e) => e.codigo === 'comprovante_obrigatorio');
-  assert.throws(() => recepcao.atualizar(dono, a.id, 'validar'), (e) => e.status === 403);
+  assert.throws(() => recepcao.atualizar(dono, a.id, 'validar'), (e) => e.codigo === 'comprovante_obrigatorio');
   assert.throws(() => recepcao.atualizar(atendente, a.id, 'rejeitar', { justificativa: '' }), (e) => e.status === 400);
   const corrigido = recepcao.atualizar(atendente, a.id, 'corrigir', { observacoes: 'Pagamento confirmado', forma_pagamento: 'cartao', nsu: '1234' });
   assert.equal(corrigido.valor_total, 40);
@@ -70,6 +70,15 @@ test('rejeição exige motivo e não transforma atendimento em validado', () => 
   assert.equal(rejeitado.status, 'rejeitado');
   assert.equal(rejeitado.justificativa_rejeicao, 'Pagamento divergente');
   assert.throws(() => recepcao.atualizar(atendente, a.id, 'validar'), (e) => e.status === 409);
+});
+
+test('dono pode validar atendimento registrado após conferir comprovante', () => {
+  const a = demo.iniciar(parceiro, '2026-11-09T15:30:00-03:00');
+  demo.salvar(parceiro, a.id, { cliente_id: 'c3', servicos: ['s1'], forma_pagamento: 'dinheiro' });
+  demo.salvar(parceiro, a.id, { fim: '2026-11-09T16:00:00-03:00' }, true);
+  const comComprovante = demo.comprovante(atendente, a.id);
+  const validado = recepcao.atualizar(dono, a.id, 'validar', { revisao: comComprovante.revisao });
+  assert.equal(validado.status, 'validado_dono');
 });
 
 test('migração SQL protege comprovante, estabelecimento, transação e combos', () => {

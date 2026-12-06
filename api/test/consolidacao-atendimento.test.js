@@ -73,6 +73,21 @@ test('API real encaminha revisão para a RPC e mapeia conflito 409',async()=>{
   try { await assert.rejects(validacao.executar(u,registro.id,'validar',{revisao:revisaoReal}),e=>e.status===409&&e.codigo==='revisao_desatualizada'); }
   finally {erroRpc=null;}
 });
+test('HTTP API real encaminha rejeição para a RPC e devolve pagamento_invalido em forma vazia',async t=>{
+  const u={id:'real-recepcao-rejeicao',perfil:'recepcao',estabelecimento_id:'real-estabelecimento'};
+  const app=express();app.use(express.json());app.use((req,res,next)=>{req.usuario=u;next();});app.use('/atendimentos',require('../src/rotas/validacao'));
+  const server=app.listen(0,'127.0.0.1');t.after(()=>new Promise(resolve=>server.close(resolve)));await new Promise(resolve=>server.once('listening',resolve));
+  const url=`http://127.0.0.1:${server.address().port}/atendimentos/${registro.id}`;
+  async function enviar(sufixo,method,body){const res=await fetch(url+sufixo,{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)});return [res.status,await res.json()];}
+  erroRpc=null;
+  const [status,retorno]=await enviar('/rejeitar','POST',{justificativa:'Pagamento divergente'});
+  assert.equal(status,200);assert.equal(retorno.id,registro.id);
+  assert.deepEqual(chamadas.at(-1),['bf_recepcao_rejeitar',{p_id:registro.id,p_estabelecimento:u.estabelecimento_id,p_usuario:u.id,p_justificativa:'Pagamento divergente'}]);
+  erroRpc={code:'P0001',message:'BF_PAGAMENTO_INVALIDO'};
+  const [statusErro,retornoErro]=await enviar('/corrigir','PATCH',{forma_pagamento:''});
+  assert.equal(statusErro,400);assert.equal(retornoErro.erro,'pagamento_invalido');
+  erroRpc=null;
+});
 test('API real: upload inclui hash e revisão, limpa duplicado e rejeição definida, preserva objeto em falha incerta',async()=>{
   const u={id:'real-barbeiro',perfil:'parceiro',estabelecimento_id:'real-estabelecimento'};
   await assert.rejects(parte3.comprovante(u,registro.id,arquivo,'application/pdf',crypto.randomUUID()),e=>e.codigo==='revisao_desatualizada');

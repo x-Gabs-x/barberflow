@@ -7,6 +7,7 @@ import Card from '../../components/Card';
 import { ErroApi, errosPorCampo } from '../../api/cliente';
 import { fechamentoApi, ResumoFechamento } from '../../api/fechamento';
 import { Atendimento, dataLocal, diaPorExtenso, dinheiro, horaLocal, mensagemErro, mudarDia, statusNome } from '../../api/parte3';
+import { validacaoApi } from '../../api/validacao';
 import { detalhesPagamento } from '../../api/pagamentos-detalhados';
 import { cores, raio } from '../../theme';
 
@@ -19,7 +20,8 @@ const pagamentos = [
 ] as const;
 
 export default function Tela() {
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const layoutWeb = Platform.OS === 'web' && width >= 900;
   const alturaLista = Math.min(520, height * 0.55);
   const [dia, setDia] = useState(dataLocal());
   const [resumo, setResumo] = useState<ResumoFechamento | null>(null);
@@ -28,12 +30,11 @@ export default function Tela() {
   const [justificativa, setJustificativa] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [executando, setExecutando] = useState(false);
+  const [validandoId, setValidandoId] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [erro, setErro] = useState('');
   const [errosCampo, setErrosCampo] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState('');
-
-  const parteBarbearia = resumo?.por_barbeiro.reduce((total, barbeiro) => total + barbeiro.valor_barbearia, 0) ?? 0;
 
   useFocusEffect(useCallback(() => {
     let ativo = true;
@@ -96,6 +97,31 @@ export default function Tela() {
     }
   }
 
+  async function validarAtendimento(atendimento: Atendimento) {
+    if (validandoId) return;
+    if (!atendimento.revisao) {
+      setErro('Atualize os dados do atendimento antes de validar.');
+      return;
+    }
+    if (!atendimento.comprovante_anexado) {
+      setErro('Anexe o comprovante antes de validar este atendimento.');
+      return;
+    }
+    setValidandoId(atendimento.id);
+    setErro('');
+    setAviso('');
+    try {
+      await validacaoApi.validar(atendimento.id, atendimento.revisao);
+      setAviso(`Atendimento de ${atendimento.cliente?.nome_completo || 'cliente'} validado e incluído no fechamento.`);
+      setAtendimentoAberto(null);
+      setVersao((atual) => atual + 1);
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setValidandoId(null);
+    }
+  }
+
   return (
     <ScrollView style={estilos.tela} contentContainerStyle={estilos.pagina} keyboardShouldPersistTaps="handled">
       <View style={estilos.cabecalho}>
@@ -112,7 +138,10 @@ export default function Tela() {
           </Pressable>
           <View style={estilos.dia}>
             <Text style={estilos.data}>{diaPorExtenso(dia)}</Text>
-            <Pressable onPress={() => { setAtendimentoAberto(null); setDia(dataLocal()); }}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
+            <View style={estilos.acoesDia}>
+              <Pressable onPress={() => { setAtendimentoAberto(null); setDia(dataLocal()); }}><Text style={estilos.link}>Ir para hoje</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setVersao((atual) => atual + 1)}><Text style={estilos.link}>Atualizar ↻</Text></Pressable>
+            </View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Próximo dia" style={estilos.seta} onPress={() => { setAtendimentoAberto(null); setDia((atual) => mudarDia(atual, 1)); }}>
             <Text style={estilos.setaTexto}>›</Text>
@@ -128,14 +157,24 @@ export default function Tela() {
             <Text style={estilos.secao}>Resultado financeiro do dia</Text>
             <View style={estilos.metricasFinanceiras}>
               <View style={estilos.metricaFinanceira}>
-                <Text style={estilos.rotuloFinanceiro}>ARRECADADO</Text>
+                <Text style={estilos.rotuloFinanceiro}>TOTAL DO DIA</Text>
                 <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.total)}</Text>
-                <Text style={estilos.suave}>Total bruto dos atendimentos validados</Text>
+                <Text style={estilos.suave}>Atendimentos validados</Text>
               </View>
               <View style={estilos.metricaFinanceira}>
-                <Text style={estilos.rotuloFinanceiro}>LUCRO BRUTO DA BARBEARIA</Text>
-                <Text style={estilos.valorFinanceiro}>{dinheiro(parteBarbearia)}</Text>
-                <Text style={estilos.suave}>Arrecadação menos repasses, antes das despesas</Text>
+                <Text style={estilos.rotuloFinanceiro}>REPASSE AOS BARBEIROS</Text>
+                <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.por_barbeiro.reduce((total, barbeiro) => total + barbeiro.valor_barbeiro, 0))}</Text>
+                <Text style={estilos.suave}>Total destinado à equipe</Text>
+              </View>
+              <View style={estilos.metricaFinanceira}>
+                <Text style={estilos.rotuloFinanceiro}>PARTE DA BARBEARIA</Text>
+                <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.total_barbearia)}</Text>
+                <Text style={estilos.suave}>Antes das despesas operacionais</Text>
+              </View>
+              <View style={estilos.metricaFinanceira}>
+                <Text style={estilos.rotuloFinanceiro}>ATENDIMENTOS</Text>
+                <Text style={estilos.valorFinanceiro}>{resumo.quantidade_atendimentos}</Text>
+                <Text style={estilos.suave}>Validados no dia</Text>
               </View>
             </View>
           </Card>
@@ -149,32 +188,66 @@ export default function Tela() {
             <Text style={estilos.suave}>{resumo.quantidade_atendimentos} atendimento(s) validados pela recepção ou pelo dono.</Text>
           </Card>
 
-          <Card>
-            <Text style={estilos.secao}>Por barbeiro</Text>
-            {resumo.por_barbeiro.length ? resumo.por_barbeiro.map((barbeiro) => (
-              <View key={barbeiro.barbeiro_id} style={estilos.item}>
-                <Text style={estilos.nome}>{barbeiro.nome_completo}</Text>
-                <View style={estilos.linha}><Text style={estilos.suave}>Total dos atendimentos</Text><Text style={estilos.valor}>{dinheiro(barbeiro.total)}</Text></View>
-                <View style={estilos.linha}><Text style={estilos.suave}>Parte do barbeiro ({barbeiro.total ? (barbeiro.valor_barbeiro / barbeiro.total * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : 0}%)</Text><Text style={estilos.texto}>{dinheiro(barbeiro.valor_barbeiro)}</Text></View>
-                <View style={estilos.linha}><Text style={estilos.suave}>Parte da barbearia ({barbeiro.total ? (barbeiro.valor_barbearia / barbeiro.total * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : 0}%)</Text><Text style={estilos.texto}>{dinheiro(barbeiro.valor_barbearia)}</Text></View>
+          <View style={[estilos.quadroFechamento, layoutWeb && estilos.quadroFechamentoWeb]}>
+            <Card style={estilos.painelBarbearia}>
+              <Text style={estilos.secao}>Barbearia</Text>
+              <Text style={estilos.suave}>Composição total do dia</Text>
+              <View style={estilos.divisor} />
+              <View style={estilos.linha}><Text style={estilos.suave}>Serviços</Text><Text style={estilos.valor}>{dinheiro(resumo.total_servicos)}</Text></View>
+              <View style={estilos.linha}><Text style={estilos.suave}>Produtos</Text><Text style={estilos.valor}>{dinheiro(resumo.total_produtos)}</Text></View>
+              <View style={estilos.destaqueBarbearia}>
+                <Text style={estilos.suave}>Parte da barbearia</Text>
+                <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.total_barbearia)}</Text>
               </View>
-            )) : <Text style={estilos.suave}>Nenhum atendimento validado para este dia.</Text>}
-          </Card>
+            </Card>
+            <Card style={estilos.painelBarbeiros}>
+              <Text style={estilos.secao}>Distribuição por barbeiro</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator>
+                <View style={estilos.tabelaBarbeiros}>
+                  <View style={[estilos.linhaTabela, estilos.cabecalhoTabela]}>
+                    <Text style={[estilos.celulaNome, estilos.textoCabecalhoTabela]}>BARBEIRO</Text>
+                    <Text style={estilos.textoCabecalhoTabela}>SERVIÇOS</Text>
+                    <Text style={estilos.textoCabecalhoTabela}>PRODUTOS</Text>
+                    <Text style={estilos.textoCabecalhoTabela}>REPASSE</Text>
+                    <Text style={estilos.textoCabecalhoTabela}>BARBEARIA</Text>
+                  </View>
+                  {resumo.por_barbeiro.map((barbeiro) => (
+                    <View key={barbeiro.barbeiro_id} style={estilos.linhaTabela}>
+                      <Text style={[estilos.celulaNome, estilos.textoTabela]} numberOfLines={1}>{barbeiro.nome_completo}</Text>
+                      <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_servicos)}</Text>
+                      <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_produtos)}</Text>
+                      <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbeiro)}</Text>
+                      <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbearia)}</Text>
+                    </View>
+                  ))}
+                  {!resumo.por_barbeiro.length ? <Text style={estilos.suave}>Nenhum atendimento validado para este dia.</Text> : null}
+                </View>
+              </ScrollView>
+            </Card>
+          </View>
 
-          <Card>
-            <Text style={estilos.secao}>Por forma de pagamento</Text>
-            {pagamentos.map((pagamento) => (
-              <View key={pagamento.campo} style={estilos.linha}>
-                <Text style={estilos.suave}>{pagamento.nome}</Text>
-                <Text style={estilos.valor}>{dinheiro(resumo.por_forma_pagamento[pagamento.campo] ?? (pagamento.campo==='cartao_sem_tipo'?resumo.por_forma_pagamento.cartao:0))}</Text>
-              </View>
-            ))}
-          </Card>
+          <View style={[estilos.quadroFechamento, layoutWeb && estilos.quadroFechamentoWeb]}>
+            <Card style={estilos.painelCaixa}>
+              <Text style={estilos.secao}>Fluxo de caixa · dinheiro</Text>
+              <View style={estilos.linha}><Text style={estilos.suave}>Recebido</Text><Text style={estilos.valor}>{dinheiro(resumo.caixa.dinheiro_recebido)}</Text></View>
+              <View style={estilos.linha}><Text style={estilos.suave}>Troco dado</Text><Text style={estilos.valor}>{dinheiro(resumo.caixa.troco)}</Text></View>
+              <View style={estilos.divisor} />
+              <View style={estilos.linha}><Text style={estilos.nome}>Saldo em dinheiro</Text><Text style={estilos.valorFinanceiro}>{dinheiro(resumo.caixa.saldo_dinheiro)}</Text></View>
+            </Card>
+            <Card style={estilos.painelPagamentos}>
+              <Text style={estilos.secao}>Por forma de pagamento</Text>
+              {pagamentos.map((pagamento) => (
+                <View key={pagamento.campo} style={estilos.linha}>
+                  <Text style={estilos.suave}>{pagamento.nome}</Text>
+                  <Text style={estilos.valor}>{dinheiro(resumo.por_forma_pagamento[pagamento.campo] ?? (pagamento.campo==='cartao_sem_tipo'?resumo.por_forma_pagamento.cartao:0))}</Text>
+                </View>
+              ))}
+            </Card>
+          </View>
 
           <Card>
             <View style={estilos.linha}>
               <Text style={estilos.secao}>Atendimentos do dia ({atendimentos.length})</Text>
-              <Pressable onPress={() => setVersao((atual) => atual + 1)}><Text style={estilos.link}>Atualizar</Text></Pressable>
             </View>
             <Text style={estilos.suave}>Toque em um atendimento para ver os serviços, valores e conferir o comprovante. Só entram no total os atendimentos validados.</Text>
             {atendimentos.length === 0 ? (
@@ -227,6 +300,13 @@ export default function Tela() {
                               <Text style={estilos.link}>Abrir comprovante para conferir ↗</Text>
                             </Pressable>
                           ) : <Text style={estilos.comprovanteFalta}>Nenhum comprovante foi anexado.</Text>}
+                          {atendimento.status === 'registrado' ? (
+                            <Botao
+                              titulo={validandoId === atendimento.id ? 'Validando…' : 'Validar atendimento'}
+                              desabilitado={Boolean(validandoId) || !atendimento.comprovante_anexado}
+                              onPress={() => { void validarAtendimento(atendimento); }}
+                            />
+                          ) : null}
                         </View>
                       ) : null}
                     </View>
@@ -265,13 +345,14 @@ export default function Tela() {
 
 const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
-  pagina: { width: '100%', maxWidth: 1000, alignSelf: 'center', padding: 20, paddingBottom: 64, gap: 16 },
+  pagina: { width: '100%', maxWidth: 1240, alignSelf: 'center', padding: 20, paddingBottom: 64, gap: 16 },
   cabecalho: { gap: 8, paddingVertical: 8 },
   marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
   titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
   suave: { color: cores.textoSuave, fontSize: 13, lineHeight: 19 },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   dia: { flex: 1, alignItems: 'center', gap: 7 },
+  acoesDia: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
   seta: { borderRadius: raio.campo, backgroundColor: cores.fundo, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   setaTexto: { color: cores.marinho, fontSize: 29 },
   data: { fontSize: 18, color: cores.marinho, fontWeight: '700', textAlign: 'center' },
@@ -285,6 +366,20 @@ const estilos = StyleSheet.create({
   valor: { color: cores.marinho, fontSize: 15, fontWeight: '700' },
   nome: { color: cores.marinho, fontSize: 16, fontWeight: '700' },
   texto: { color: cores.marinho, fontSize: 14 },
+  quadroFechamento: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 },
+  quadroFechamentoWeb: { flexWrap: 'nowrap' },
+  painelBarbearia: { flex: 0.85, minWidth: 230 },
+  painelBarbeiros: { flex: 2.5, minWidth: 340 },
+  painelCaixa: { flex: 1.2, minWidth: 270 },
+  painelPagamentos: { flex: 1, minWidth: 250 },
+  divisor: { height: 1, backgroundColor: cores.borda, marginVertical: 4 },
+  destaqueBarbearia: { backgroundColor: '#EDF3FF', borderRadius: raio.campo, padding: 13, gap: 5, marginTop: 8 },
+  tabelaBarbeiros: { minWidth: 700 },
+  linhaTabela: { flexDirection: 'row', alignItems: 'center', minHeight: 46, borderBottomWidth: 1, borderBottomColor: cores.borda },
+  cabecalhoTabela: { minHeight: 38, borderBottomWidth: 1, borderBottomColor: cores.borda },
+  celulaNome: { width: 170, paddingRight: 12 },
+  textoCabecalhoTabela: { width: 132, color: cores.textoSuave, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  textoTabela: { width: 132, color: cores.marinho, fontSize: 13 },
   item: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, marginTop: 14, gap: 8 },
   estado: { fontSize: 12, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, overflow: 'hidden' },
   aberto: { backgroundColor: cores.avisoFundo, color: cores.aviso },

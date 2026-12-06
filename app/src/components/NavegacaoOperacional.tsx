@@ -1,10 +1,12 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image } from 'expo-image';
 import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NotificacaoAtendimento, notificacoesApi } from '../api/notificacoes';
-import { dataLocal, mensagemErro } from '../api/parte3';
+import { api } from '../api/cliente';
+import { dataLocal, MembroEquipe, mensagemErro } from '../api/parte3';
 import { cores, raio } from '../theme';
 import { rotaDoPerfil, useSessao } from '../context/SessaoContext';
 
@@ -18,9 +20,13 @@ const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
   configuracoes: { ios: 'gearshape', android: 'settings', web: 'settings' },
   atendimentos: { ios: 'list.clipboard', android: 'assignment', web: 'assignment' },
 };
-const LARGURAS_MINIMAS_ABAS: Partial<Record<string, number>> = {
-  fechamento: 75,
-  configuracoes: 85,
+const ROTULOS_ABAS: Partial<Record<string, string>> = {
+  agenda: 'Agenda',
+  fechamento: 'Fechamento',
+  equipe: 'Equipe',
+  servicos: 'Serviços',
+  configuracoes: 'Configurações',
+  atendimentos: 'Atendimentos',
 };
 
 function dataHoraNotificacao(data: string) {
@@ -46,10 +52,12 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const { width, fontScale } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const layoutWeb = Platform.OS === 'web' && width >= 900;
-  const tamanhoRotuloAba = width < 360 ? 10 : 11;
+  const tamanhoRotuloAba = width < 400 ? 9 : 12;
   const alturaAbas = 64 + bottom + Math.ceil(16 * Math.max(0, fontScale - 1));
   const [notificacoes, setNotificacoes] = useState<NotificacaoAtendimento[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
+  const [pedidosEquipe, setPedidosEquipe] = useState<MembroEquipe[] | null>(null);
+  const [secaoNotificacoes, setSecaoNotificacoes] = useState<'atendimentos' | 'outras'>('atendimentos');
   const [deslocamento, setDeslocamento] = useState(0);
   const [temMais, setTemMais] = useState(false);
   const [carregandoMais, setCarregandoMais] = useState(false);
@@ -61,9 +69,13 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   useEffect(() => {
     let ativo = true;
     const atualizar = async () => {
-      try {
-        const pagina = await notificacoesApi.listar();
-        if (!ativo) return;
+      const [resultadoPagina, resultadoPedidos] = await Promise.all([
+        notificacoesApi.listar().then((pagina) => ({ pagina })).catch((falha: unknown) => ({ falha })),
+        perfil === 'dono' ? api.get<MembroEquipe[]>('/equipe/pedidos').then((pedidos) => ({ pedidos })).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (!ativo) return;
+      if ('pagina' in resultadoPagina) {
+        const pagina = resultadoPagina.pagina;
         setNotificacoes((anteriores) => {
           if (!sinoAberto) return pagina.notificacoes;
           const ids = new Set(pagina.notificacoes.map((n) => n.id));
@@ -74,19 +86,18 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           setDeslocamento(pagina.notificacoes.length);
           setTemMais(pagina.tem_mais);
         }
-        setAgora(Date.now());
         setErro('');
-      } catch (e) {
-        if (ativo) setErro(mensagemErro(e));
-      }
+      } else setErro(mensagemErro(resultadoPagina.falha));
+      if (resultadoPedidos && 'pedidos' in resultadoPedidos) setPedidosEquipe(resultadoPedidos.pedidos);
+      setAgora(Date.now());
     };
     atualizar();
-    const intervalo = setInterval(atualizar, 30000);
+    const intervalo = setInterval(atualizar, 15000);
     return () => {
       ativo = false;
       clearInterval(intervalo);
     };
-  }, [sinoAberto]);
+  }, [sinoAberto, pathname, perfil]);
 
   useEffect(() => {
     const proximaExpiracao = notificacoes
@@ -103,6 +114,8 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
     const idade = agora - new Date(n.criado_em).getTime();
     return !n.lida_em && !recentesFechadas.has(n.id) && idade >= 0 && idade < DURACAO_NOTIFICACAO;
   });
+  const quantidadePedidosEquipe = perfil === 'dono' ? pedidosEquipe?.length ?? 0 : 0;
+  const totalAlertas = naoLidas + quantidadePedidosEquipe;
 
   function fecharRecentes() {
     setRecentesFechadas((anteriores) => new Set([...anteriores, ...recentes.map((n) => n.id)]));
@@ -121,7 +134,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
     dono: [
       { titulo: 'Agenda', rota: '/dono/agenda' },
       { titulo: 'Fechamento', rota: '/dono/fechamento' },
-      { titulo: 'Barbeiros', rota: '/dono/equipe' },
+      { titulo: 'Equipe', rota: '/dono/equipe' },
       { titulo: 'Serviços', rota: '/dono/servicos' },
       { titulo: 'Configurações', rota: '/dono/configuracoes' },
     ],
@@ -208,15 +221,34 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           <View style={estilos.itensMenu}>
             {navegacaoPorPerfil.map((item) => {
               const ativo = pathname === item.rota || pathname.startsWith(`${item.rota}/`);
+              const chaveIcone = item.rota.split('/').pop() ?? '';
+              const nomeIcone = ICONES_ABAS[chaveIcone];
+              const corIcone = ativo ? cores.branco : '#AAB6C7';
               return (
                 <Pressable
                   key={item.rota}
                   accessibilityRole="button"
+                  accessibilityLabel={`${item.titulo}${chaveIcone === 'equipe' && quantidadePedidosEquipe ? `, ${quantidadePedidosEquipe} pedidos aguardando` : ''}`}
                   accessibilityState={{ selected: ativo }}
                   onPress={() => router.navigate(item.rota as never)}
                   style={[estilos.itemMenu, ativo && estilos.itemMenuAtivo]}
                 >
-                  <Text style={[estilos.textoMenu, ativo && estilos.textoMenuAtivo]}>{item.titulo}</Text>
+                  <View style={estilos.itemMenuConteudo}>
+                    {chaveIcone === 'fechamento' ? (
+                      <Image
+                        source={require('../../assets/images/Fechamento.png')}
+                        contentFit="contain"
+                        style={[estilos.iconeMenuFechamento, { tintColor: corIcone }]}
+                        accessibilityLabel=""
+                      />
+                    ) : nomeIcone ? (
+                      <SymbolView name={nomeIcone} size={20} tintColor={corIcone} aria-hidden />
+                    ) : null}
+                    <Text style={[estilos.textoMenu, ativo && estilos.textoMenuAtivo]}>{item.titulo}</Text>
+                    {chaveIcone === 'equipe' && quantidadePedidosEquipe > 0 ? (
+                      <View style={estilos.contadorEquipe}><Text style={estilos.contadorEquipeTexto}>{quantidadePedidosEquipe > 99 ? '99+' : quantidadePedidosEquipe}</Text></View>
+                    ) : null}
+                  </View>
                 </Pressable>
               );
             })}
@@ -240,9 +272,9 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
         <View style={estilos.cabecalhoWeb}>
           <View style={estilos.acoesCabecalho}>
             {perfil !== 'recepcao' ? <Pressable accessibilityRole="button" accessibilityLabel="Novo atendimento" onPress={novoAtendimento} style={estilos.botaoNovo}><Text style={estilos.botaoNovoTexto}>+ Novo atendimento</Text></Pressable> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Notificações, ${naoLidas} não lidas`} accessibilityState={{ expanded: sinoAberto }} onPress={() => setSinoAberto((aberto) => !aberto)} style={[estilos.sino, naoLidas > 0 && estilos.sinoDestacado]}>
-              <SymbolView name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }} size={23} tintColor={naoLidas > 0 ? cores.branco : cores.marinho} fallback={<Text style={estilos.sinoFallback}>🔔</Text>} />
-              {naoLidas > 0 ? <View style={estilos.sinoContador}><Text style={estilos.sinoContadorTexto}>{naoLidas > 99 ? '99+' : naoLidas}</Text></View> : null}
+            <Pressable accessibilityRole="button" accessibilityLabel={`Notificações: ${naoLidas} não lidas de atendimentos e ${quantidadePedidosEquipe} pedidos de equipe`} accessibilityState={{ expanded: sinoAberto }} onPress={() => setSinoAberto((aberto) => !aberto)} style={[estilos.sino, totalAlertas > 0 && estilos.sinoDestacado]}>
+              <SymbolView name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }} size={23} tintColor={totalAlertas > 0 ? cores.branco : cores.marinho} fallback={<Text style={estilos.sinoFallback}>🔔</Text>} />
+              {totalAlertas > 0 ? <View style={estilos.sinoContador}><Text style={estilos.sinoContadorTexto}>{totalAlertas > 99 ? '99+' : totalAlertas}</Text></View> : null}
             </Pressable>
           </View>
         </View>
@@ -254,13 +286,37 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           headerTintColor: cores.branco,
           tabBarStyle: layoutWeb ? { display: 'none' } : [estilos.barraAbas, { height: alturaAbas }],
           tabBarLabelPosition: layoutWeb ? undefined : 'below-icon',
-          tabBarLabelStyle: layoutWeb ? undefined : { fontSize: tamanhoRotuloAba, lineHeight: 16 },
-          tabBarItemStyle: layoutWeb ? undefined : {
-            minWidth: (LARGURAS_MINIMAS_ABAS[route.name] ?? 0) * tamanhoRotuloAba / 11,
+          tabBarLabel: layoutWeb ? undefined : (ROTULOS_ABAS[route.name] ?? route.name),
+          tabBarLabelStyle: layoutWeb ? undefined : {
+            fontSize: tamanhoRotuloAba,
+            lineHeight: 16,
+            textAlign: 'center',
+            flexShrink: 1,
           },
-          tabBarIcon: layoutWeb ? undefined : ({ color, size }) => {
+          tabBarItemStyle: layoutWeb ? undefined : { flex: 1, minWidth: 0, paddingHorizontal: 0 },
+          tabBarBadge: !layoutWeb && route.name === 'equipe' && quantidadePedidosEquipe > 0
+            ? quantidadePedidosEquipe > 99 ? '99+' : quantidadePedidosEquipe
+            : undefined,
+          tabBarBadgeStyle: { backgroundColor: cores.erro, color: cores.branco, fontSize: 10, fontWeight: '800' },
+          tabBarIcon: layoutWeb ? undefined : ({ color }) => {
             const nome = ICONES_ABAS[route.name];
-            return nome ? <SymbolView name={nome} size={size} tintColor={color} aria-hidden /> : null;
+            if (route.name === 'fechamento') {
+              return (
+                <View style={estilos.iconeAba}>
+                  <Image
+                    source={require('../../assets/images/Fechamento.png')}
+                    contentFit="contain"
+                    style={[estilos.iconeAbaFechamento, { tintColor: color }]}
+                    accessibilityLabel=""
+                  />
+                </View>
+              );
+            }
+            return nome ? (
+              <View style={estilos.iconeAba}>
+                <SymbolView name={nome} size={21} tintColor={color} aria-hidden />
+              </View>
+            ) : null;
           },
           tabBarActiveTintColor: layoutWeb ? cores.cobalto : '#8AABFF',
           tabBarInactiveTintColor: '#B9C2D0',
@@ -273,13 +329,13 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
               ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Notificações, ${naoLidas} não lidas`}
+                accessibilityLabel={`Notificações: ${naoLidas} não lidas de atendimentos e ${quantidadePedidosEquipe} pedidos de equipe`}
                 accessibilityState={{ expanded: sinoAberto }}
                 onPress={() => setSinoAberto((aberto) => !aberto)}
-                style={[estilos.sino, naoLidas > 0 && estilos.sinoDestacado]}
+                style={[estilos.sino, totalAlertas > 0 && estilos.sinoDestacado]}
               >
-                <SymbolView name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }} size={23} tintColor={naoLidas > 0 ? cores.marinho : cores.branco} fallback={<Text style={estilos.sinoFallback}>🔔</Text>} />
-                {naoLidas > 0 ? <View style={estilos.sinoContador}><Text style={estilos.sinoContadorTexto}>{naoLidas > 99 ? '99+' : naoLidas}</Text></View> : null}
+                <SymbolView name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }} size={23} tintColor={totalAlertas > 0 ? cores.marinho : cores.branco} fallback={<Text style={estilos.sinoFallback}>🔔</Text>} />
+                {totalAlertas > 0 ? <View style={estilos.sinoContador}><Text style={estilos.sinoContadorTexto}>{totalAlertas > 99 ? '99+' : totalAlertas}</Text></View> : null}
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -305,15 +361,40 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
                   <Text style={estilos.fecharPainel}>×</Text>
                 </Pressable>
               </View>
-              <Text style={estilos.suave}>{naoLidas} não lidas</Text>
-              {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
-              {!erro && !notificacoes.length ? <Text style={estilos.suave}>Nenhuma notificação.</Text> : null}
-              <ScrollView style={estilos.listaNotificacoes} nestedScrollEnabled>{notificacoes.map(itemNotificacao)}</ScrollView>
-              {temMais ? (
-                <Pressable accessibilityRole="button" disabled={carregandoMais} onPress={carregarMais}>
-                  <Text style={estilos.link}>{carregandoMais ? 'Carregando…' : 'Carregar mais notificações'}</Text>
+              <View style={estilos.abasNotificacoes}>
+                <Pressable accessibilityRole="tab" accessibilityState={{ selected: secaoNotificacoes === 'atendimentos' }} onPress={() => setSecaoNotificacoes('atendimentos')} style={[estilos.abaNotificacao, secaoNotificacoes === 'atendimentos' && estilos.abaNotificacaoAtiva]}>
+                  <Text style={[estilos.textoAbaNotificacao, secaoNotificacoes === 'atendimentos' && estilos.textoAbaNotificacaoAtiva]}>Atendimentos{naoLidas ? ` (${naoLidas})` : ''}</Text>
                 </Pressable>
-              ) : null}
+                <Pressable accessibilityRole="tab" accessibilityState={{ selected: secaoNotificacoes === 'outras' }} onPress={() => setSecaoNotificacoes('outras')} style={[estilos.abaNotificacao, secaoNotificacoes === 'outras' && estilos.abaNotificacaoAtiva]}>
+                  <Text style={[estilos.textoAbaNotificacao, secaoNotificacoes === 'outras' && estilos.textoAbaNotificacaoAtiva]}>Demais informações{quantidadePedidosEquipe ? ` (${quantidadePedidosEquipe})` : ''}</Text>
+                </Pressable>
+              </View>
+              {secaoNotificacoes === 'atendimentos' ? (
+                <>
+                  <Text style={estilos.suave}>{naoLidas} não lidas</Text>
+                  {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
+                  {!erro && !notificacoes.length ? <Text style={estilos.suave}>Nenhuma notificação.</Text> : null}
+                  <ScrollView style={estilos.listaNotificacoes} nestedScrollEnabled>{notificacoes.map(itemNotificacao)}</ScrollView>
+                  {temMais ? (
+                    <Pressable accessibilityRole="button" disabled={carregandoMais} onPress={carregarMais}>
+                      <Text style={estilos.link}>{carregandoMais ? 'Carregando…' : 'Carregar mais notificações'}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
+              ) : (
+                <ScrollView style={estilos.listaNotificacoes} nestedScrollEnabled>
+                  {pedidosEquipe?.length ? pedidosEquipe.map((pedido) => (
+                    <Pressable key={pedido.id} accessibilityRole="button" onPress={() => { setSinoAberto(false); router.navigate({ pathname: '/dono/equipe', params: { refresh: String(Date.now()) } }); }} style={estilos.notificacao}>
+                      <View style={estilos.notificacaoCabecalho}>
+                        <Text style={estilos.notificacaoTitulo}>Pedido de {pedido.usuario.nome_completo}</Text>
+                        <Text style={estilos.seloAguardando}>Aguardando</Text>
+                      </View>
+                      <Text style={estilos.suave}>Solicitação para entrar como {pedido.perfil === 'parceiro' ? 'barbeiro parceiro' : 'recepção'}.</Text>
+                      <Text style={estilos.link}>Analisar pedido →</Text>
+                    </Pressable>
+                  )) : <Text style={estilos.suave}>Nenhuma outra informação pendente.</Text>}
+                </ScrollView>
+              )}
             </View>
           ) : (
             <View style={estilos.painelNotificacoes}>
@@ -349,10 +430,16 @@ const estilos = StyleSheet.create({
   nomeBarbearia: { color: cores.branco, fontSize: 17, fontWeight: '900', letterSpacing: 0.6, fontFamily: 'Roboto Condensed' },
   subtituloMarca: { color: '#8793A4', fontSize: 9, fontWeight: '700', letterSpacing: 1.15, marginTop: 3 },
   itensMenu: { gap: 8 },
-  itemMenu: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 13, borderRadius: 11, borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  itemMenu: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 13, borderRadius: 11, borderLeftWidth: 3, borderLeftColor: 'transparent' },
+  itemMenuConteudo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconeMenuFechamento: { width: 20, height: 20 },
   itemMenuAtivo: { backgroundColor: '#1D3150', borderLeftColor: cores.cobalto },
   textoMenu: { color: '#D4DCE7', fontSize: 16, fontWeight: '600' },
   textoMenuAtivo: { color: cores.branco, fontWeight: '700' },
+  contadorEquipe: { minWidth: 18, height: 18, paddingHorizontal: 4, marginLeft: -8, borderRadius: 9, backgroundColor: cores.erro, alignItems: 'center', justifyContent: 'center', transform: [{ translateY: -6 }] },
+  contadorEquipeTexto: { color: cores.branco, fontSize: 10, fontWeight: '800' },
+  iconeAba: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  iconeAbaFechamento: { width: 21, height: 21 },
   rodapeMenu: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 'auto' as any, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#2C3747' },
   perfilMenu: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatarPerfil: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#26364D' },
@@ -377,6 +464,12 @@ const estilos = StyleSheet.create({
   sinoFallback: { fontSize: 22, color: cores.branco },
   sinoContador: { position: 'absolute', top: -5, right: -7, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: cores.erro, alignItems: 'center', justifyContent: 'center' },
   sinoContadorTexto: { color: cores.branco, fontSize: 11, fontWeight: '800' },
+  abasNotificacoes: { flexDirection: 'row', backgroundColor: '#EEF2F7', borderRadius: 10, padding: 3, gap: 3, marginTop: 8 },
+  abaNotificacao: { flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 8 },
+  abaNotificacaoAtiva: { backgroundColor: cores.branco, shadowColor: cores.marinho, shadowOpacity: 0.1, shadowRadius: 4, elevation: 1 },
+  textoAbaNotificacao: { color: cores.textoSuave, fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  textoAbaNotificacaoAtiva: { color: cores.marinho, fontWeight: '800' },
+  seloAguardando: { backgroundColor: cores.avisoFundo, color: cores.aviso, fontSize: 10, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, overflow: 'hidden' },
   flutuante: { position: 'absolute', top: 64, right: 16, zIndex: 10 },
   painelNotificacoes: { backgroundColor: cores.branco, borderColor: cores.borda, borderWidth: 1, borderRadius: raio.card, padding: 14, gap: 5, elevation: 8 },
   linha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

@@ -5,11 +5,21 @@ export type ResumoFechamento = {
   data: string;
   status: 'aberto' | 'confirmado';
   total: number;
+  total_servicos: number;
+  total_produtos: number;
+  total_barbearia: number;
+  caixa: {
+    dinheiro_recebido: number;
+    troco: number;
+    saldo_dinheiro: number;
+  };
   quantidade_atendimentos: number;
   por_barbeiro: {
     barbeiro_id: string;
     nome_completo: string;
     total: number;
+    valor_servicos: number;
+    valor_produtos: number;
     valor_barbeiro: number;
     valor_barbearia: number;
   }[];

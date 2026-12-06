@@ -12,6 +12,7 @@ const { responder } = parte5;
 
 router.get('/', responder((req) => parte5.listarEquipe(req.usuario, 'ativo')));
 router.get('/pedidos', responder((req) => parte5.listarEquipe(req.usuario, 'aguardando')));
+router.get('/historico-escote', responder((req) => parte5.listarHistoricoEscote(req.usuario)));
 router.post('/pedidos/:id/aprovar', responder((req) =>
   parte5.aprovarPedido(req.usuario, req.params.id)));
 router.post('/pedidos/:id/recusar', responder((req) => parte5.recusarPedido(req.usuario, req.params.id)));

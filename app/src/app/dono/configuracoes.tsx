@@ -1,4 +1,5 @@
-import { ComponentRef, useEffect, useRef, useState } from 'react';
+import { ComponentRef, useCallback, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
@@ -50,10 +51,12 @@ export default function Configuracoes() {
     setFechamento(b.hora_fechamento);
   }
 
-  useEffect(() => {
-    api.get<Barbearia>('/barbearia').then(preencher)
-      .catch((e) => setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }));
-  }, []);
+  useFocusEffect(useCallback(() => {
+    let ativo = true;
+    api.get<Barbearia>('/barbearia').then((barbearia) => { if (ativo) preencher(barbearia); })
+      .catch((e) => { if (ativo) setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }); });
+    return () => { ativo = false; };
+  }, []));
 
   async function salvar() {
     if (!nome.trim()) return avisar('O nome da barbearia é obrigatório.', true);
@@ -126,7 +129,7 @@ export default function Configuracoes() {
 const estilos = StyleSheet.create({
   titulo: { fontSize: 17, fontWeight: '600', color: cores.marinho },
   cartaoCodigo: { backgroundColor: cores.marinho, borderRadius: raio.card, padding: 20, gap: 8 },
-  codigo: { color: cores.cobalto, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
+  codigo: { color: cores.acento, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },
   avisoErro: { backgroundColor: cores.erroFundo },

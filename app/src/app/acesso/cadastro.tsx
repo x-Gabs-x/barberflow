@@ -43,6 +43,13 @@ function formatarTelefone(texto: string) {
   return numero.replace(/^(\d{2})(\d{0,5})(\d{0,4})$/, (_, ddd, inicio, fim) => `(${ddd}) ${inicio}${fim ? `-${fim}` : ''}`);
 }
 
+function formatarCodigoBarbearia(texto: string) {
+  const codigo = texto.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+  if (codigo.length <= 3) return codigo;
+  if (codigo.length <= 7) return `${codigo.slice(0, 3)}-${codigo.slice(3)}`;
+  return `${codigo.slice(0, 3)}-${codigo.slice(3, 7)}-${codigo.slice(7)}`;
+}
+
 export default function TelaCadastro() {
   const router = useRouter();
   const [tipo, setTipo] = useState<TipoCadastro>('dono');
@@ -110,10 +117,22 @@ export default function TelaCadastro() {
   }
 
   return (
-    <KeyboardAvoidingView style={estilos.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={estilos.conteudo}>
+    <KeyboardAvoidingView style={estilos.tela} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+        contentContainerStyle={estilos.conteudo}
+      >
         <View style={estilos.cartao}>
-          <Text style={estilos.marca}>BARBERFLOW</Text>
+          <View style={estilos.cabecalho}>
+            <Text style={estilos.marca}>BARBERFLOW</Text>
+            {Platform.OS === 'web' ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Fechar cadastro" onPress={() => router.back()} style={estilos.fechar}>
+                <Text style={estilos.textoFechar}>×</Text>
+              </Pressable>
+            ) : null}
+          </View>
           <Text style={estilos.titulo}>{sucesso ? 'Cadastro realizado' : 'Criar conta'}</Text>
 
           {sucesso ? (
@@ -170,8 +189,10 @@ export default function TelaCadastro() {
                   <Campo
                     rotulo="Código da barbearia"
                     valor={codigoBarbearia}
-                    onChangeText={(valor) => { setCodigoBarbearia(valor); setErros((atual) => ({ ...atual, id_barbearia: '' })); }}
+                    onChangeText={(valor) => { setCodigoBarbearia(formatarCodigoBarbearia(valor)); setErros((atual) => ({ ...atual, id_barbearia: '' })); }}
                     placeholder="BRB-XXXX-XXXX"
+                    autoCapitalize="characters"
+                    maxLength={13}
                     erro={erros.id_barbearia}
                   />
                 </View>
@@ -224,15 +245,18 @@ export default function TelaCadastro() {
 }
 
 const estilos = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: cores.fundo },
+  tela: { flex: 1, backgroundColor: Platform.OS === 'web' ? 'rgba(4,8,15,0.72)' : cores.fundo },
   conteudo: { flexGrow: 1, alignItems: 'center', padding: 20, paddingVertical: 28 },
   cartao: { width: '100%', maxWidth: 560, backgroundColor: cores.branco, borderRadius: raio.card, padding: 24, gap: 16, borderWidth: 1, borderColor: cores.borda },
-  marca: { color: cores.cobalto, fontSize: 13, fontWeight: '800', letterSpacing: 2 },
+  marca: { color: cores.acento, fontSize: 13, fontWeight: '800', letterSpacing: 2 },
+  cabecalho: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fechar: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#E9EEF6' },
+  textoFechar: { color: cores.marinho, fontSize: 25, lineHeight: 29 },
   titulo: { color: cores.marinho, fontSize: 28, lineHeight: 34, fontWeight: '700' },
   subtitulo: { color: cores.textoSuave, fontSize: 15, lineHeight: 22, marginTop: -10 },
   seletorTipo: { flexDirection: 'row', gap: 10 },
   tipoBotao: { flex: 1, minHeight: 76, justifyContent: 'center', borderWidth: 1, borderColor: cores.borda, borderRadius: raio.campo, padding: 12, gap: 5, backgroundColor: cores.branco },
-  tipoSelecionado: { borderColor: cores.cobalto, backgroundColor: cores.marinho },
+  tipoSelecionado: { borderColor: cores.acento, backgroundColor: cores.marinho },
   tipoTitulo: { color: cores.texto, fontSize: 14, fontWeight: '700' },
   tipoDetalhe: { color: cores.textoSuave, fontSize: 12, lineHeight: 16 },
   tipoTituloSelecionado: { color: cores.branco },
@@ -240,7 +264,7 @@ const estilos = StyleSheet.create({
   rotuloGrupo: { color: cores.marinho, fontSize: 17, fontWeight: '700' },
   seletorPerfil: { flexDirection: 'row', gap: 10 },
   perfilBotao: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: cores.borda, borderRadius: raio.campo },
-  perfilSelecionado: { borderColor: cores.cobalto, backgroundColor: cores.avisoFundo },
+  perfilSelecionado: { borderColor: cores.acento, backgroundColor: cores.acentoFundo },
   perfilTexto: { color: cores.texto, fontSize: 14, fontWeight: '600' },
   perfilTextoSelecionado: { color: cores.marinho },
   campoSenha: { gap: 6 },
@@ -250,5 +274,5 @@ const estilos = StyleSheet.create({
   sucessoTexto: { color: cores.ok, fontSize: 15, lineHeight: 23 },
   rodape: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 2 },
   textoRodape: { color: cores.textoSuave, fontSize: 14 },
-  link: { color: cores.cobalto, fontSize: 14, fontWeight: '700' },
+  link: { color: cores.acento, fontSize: 14, fontWeight: '700' },
 });
