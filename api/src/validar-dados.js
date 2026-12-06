@@ -67,6 +67,10 @@ const pagamentosAtendimento = z.array(z.object({
   && (p.forma === 'dinheiro' ? p.nsu == null : p.valor_recebido == null), 'Confira os detalhes do pagamento.')).min(1).max(10)
   .refine(ps => ps.length === 1 || ps.every(p => p.valor != null ? p.valor > 0 : p.forma === 'dinheiro' && p.valor_recebido != null && p.valor_recebido > 0), 'Informe o valor de cada pagamento.');
 
+// Normaliza espa?os para evitar duplicatas com grafias equivalentes.
+const nomeCatalogo = texto(80).transform((v) => v.replace(/\s+/g, ' '));
+const precoProduto = preco.refine((v) => v > 0, 'O pre?o deve ser maior que zero');
+
 const formaPagamento = z.enum(['dinheiro', 'pix', 'cartao']);
 
 const email = z
@@ -143,7 +147,7 @@ const dataHora = z.iso.datetime({
 const nsu = z.string().trim().regex(/^[A-Za-z0-9]{1,30}$/, 'NSU inválido');
 
 module.exports = {
-  z, cpf, texto, telefone, percentual, preco, formaPagamento,
+  z, cpf, texto, telefone, percentual, preco, nomeCatalogo, precoProduto, formaPagamento,
   email, senha, codigo6, aceiteTermos, perfil, perfilEquipe, idBarbearia,
   data, hora, idRota, dataHora, nsu, produtosAtendimento, valorRecebido, pagamentosAtendimento,
   validar, cpfValido,

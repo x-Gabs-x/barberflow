@@ -49,7 +49,7 @@ const numeroOuNulo =(v) => (v === null || v === undefined ? null : Number(v));
 // ---------- Equipe ----------
 
 const camposVinculo = 'id,perfil,status,escote_percentual,usuario:usuario!vinculo_usuario_id_fkey(id,nome_completo,telefone)';
-const historicoEscoteDemo = [];
+
 
 function formatarMembro(v) {
   return {
@@ -72,7 +72,7 @@ async function listarEquipe(usuario, status) {
 }
 
 async function listarHistoricoEscote(usuario) {
-  if (ehDemo(usuario)) return historicoEscoteDemo;
+  if (ehDemo(usuario)) return dados.historicoEscote.map((h) => ({ ...h, nome: dados.equipe.find((m) => m.id === h.vinculo_id)?.usuario.nome_completo ?? 'Barbeiro' }));
   const equipe = await listarEquipe(usuario, 'ativo');
   const ids = equipe.filter((m) => m.perfil === 'parceiro').map((m) => m.id);
   if (!ids.length) return [];
@@ -121,10 +121,25 @@ async function atualizarVinculo(usuario, id, statusAtual, mudancas) {
   if (!data) throw falha(404, 'nao_encontrado', 'Pessoa não encontrada.');
 }
 
+// ---------- Escote configurável ----------
+// O escote é a parte do valor que fica com quem atendeu (0 a 100%).
+// Padrão do banco (trigger bf_escote_padrao): parceiro 40%, dono 100%; recepção não tem escote.
+// O dono pode mudar o escote de cada pessoa; toda mudança fica em historico_escote.
+// Atendimentos já encerrados guardam o percentual da época, então mudar o escote
+// só vale para os próximos atendimentos.
+
+const ESCOTE_PADRAO = { dono: 100, parceiro: 40, recepcao: null };
+
 async function registrarEscote(usuario, vinculoId, anterior, novo) {
   if (ehDemo(usuario)) {
-    const membro = dados.equipe.find((item) => item.id === vinculoId);
-    historicoEscoteDemo.push({ vinculo_id: vinculoId, nome: membro?.usuario.nome_completo ?? 'Barbeiro', percentual_anterior: anterior, percentual_novo: novo });
+    dados.historicoEscote.push({
+      id: `h${dados.historicoEscote.length + 1}`,
+      vinculo_id: vinculoId,
+      percentual_anterior: anterior,
+      percentual_novo: novo,
+      alterado_por: usuario.id,
+      alterado_em: new Date().toISOString(),
+    });
     return;
   }
   const { error } = await supabase.from('historico_escote').insert({
@@ -136,13 +151,16 @@ async function registrarEscote(usuario, vinculoId, anterior, novo) {
   conferirBanco(error);
 }
 
-async function aprovarPedido(usuario, id) {
+// Na aprovação o dono pode informar o escote; sem informar, vale o padrão do perfil.
+async function aprovarPedido(usuario, id, escote) {
   const pedido = await buscarVinculo(usuario, id, 'aguardando');
-  const escoteFinal = pedido.perfil === 'dono' ? 100 : pedido.perfil === 'parceiro' ? 40 : null;
+  // Recepção não tem escote: um valor enviado por engano é ignorado.
+  const escoteFinal = pedido.perfil === 'recepcao'
+    ? null
+    : escote ?? pedido.escote_percentual ?? ESCOTE_PADRAO[pedido.perfil];
   await atualizarVinculo(usuario, id, 'aguardando', { status: 'ativo', escote_percentual: escoteFinal });
-  if (escoteFinal !== null && pedido.escote_percentual !== escoteFinal) {
-    await registrarEscote(usuario, id, pedido.escote_percentual, escoteFinal);
-  }
+  // Primeira linha do histórico: o escote com que a pessoa entrou na equipe.
+  if (escoteFinal !== null) await registrarEscote(usuario, id, null, escoteFinal);
   return { ok: true, escote_percentual: escoteFinal };
 }
 
@@ -157,13 +175,54 @@ async function alterarEscote(usuario, id, percentual) {
   if (membro.perfil === 'recepcao') {
     throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
   }
-  if (membro.perfil === 'parceiro') {
-    const anterior = membro.escote_percentual;
-    await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
-    if (anterior !== percentual) await registrarEscote(usuario, id, anterior, percentual);
-    return { ok: true, escote_percentual: percentual };
+  const anterior = membro.escote_percentual;
+  if (anterior === percentual) {
+    return { ok: true, alterado: false, percentual_anterior: anterior, percentual_novo: percentual };
   }
-  throw falha(400, 'escote_fixo', 'O escote do dono é fixo em 100% nos atendimentos que ele realiza.');
+  await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
+  await registrarEscote(usuario, id, anterior, percentual);
+  return { ok: true, alterado: true, percentual_anterior: anterior, percentual_novo: percentual };
+}
+
+const formatarHistorico = (h, nomes) => ({
+  id: h.id,
+  percentual_anterior: numeroOuNulo(h.percentual_anterior),
+  percentual_novo: numeroOuNulo(h.percentual_novo),
+  alterado_em: h.alterado_em ?? h.criado_em ?? null,
+  alterado_por: h.alterado_por
+    ? { id: h.alterado_por, nome_completo: nomes.get(h.alterado_por) ?? null }
+    : null,
+});
+
+// Compara como data (os registros podem vir com fusos diferentes: Z ou -03:00).
+const instante = (h) => Date.parse(h.alterado_em ?? '') || 0;
+const maisRecentePrimeiro = (a, b) => instante(b) - instante(a);
+
+async function historicoEscote(usuario, id) {
+  const membro = await buscarVinculo(usuario, id, 'ativo');
+  if (membro.perfil === 'recepcao') return [];
+
+  if (ehDemo(usuario)) {
+    const nomes = new Map(dados.equipe.map((m) => [m.usuario.id, m.usuario.nome_completo]));
+    nomes.set(usuario.id, 'Dono de Teste');
+    return dados.historicoEscote
+      .filter((h) => h.vinculo_id === id)
+      .map((h) => formatarHistorico(h, nomes))
+      .sort(maisRecentePrimeiro);
+  }
+
+  // select('*'): a coluna de data pode se chamar alterado_em ou criado_em, conforme o banco.
+  const { data, error } = await supabase.from('historico_escote').select('*').eq('vinculo_id', id);
+  conferirBanco(error);
+
+  const ids = [...new Set(data.map((h) => h.alterado_por).filter(Boolean))];
+  let nomes = new Map();
+  if (ids.length) {
+    const resposta = await supabase.from('usuario').select('id,nome_completo').in('id', ids);
+    conferirBanco(resposta.error);
+    nomes = new Map(resposta.data.map((u) => [u.id, u.nome_completo]));
+  }
+  return data.map((h) => formatarHistorico(h, nomes)).sort(maisRecentePrimeiro);
 }
 
 async function removerMembro(usuario, id) {
@@ -175,47 +234,136 @@ async function removerMembro(usuario, id) {
   return { ok: true };
 }
 
-// ---------- Serviços ----------
+// ---------- Catálogo: serviços e produtos ----------
+// Serviços e produtos têm nome, preço e ativo. O nome não se repete na mesma barbearia:
+// a comparação ignora maiúsculas/minúsculas e espaços, como o índice único do banco
+// (lower(btrim(nome))). A API confere antes para dar uma mensagem clara; o índice
+// continua sendo a garantia final caso dois pedidos cheguem ao mesmo tempo.
 
-const formatarServico = (s) => ({ id: s.id, nome: s.nome, preco: Number(s.preco), ativo: s.ativo });
+const chaveNome = (nome) => String(nome).trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
-async function listarServicos(usuario) {
-  if (ehDemo(usuario)) return dados.servicos;
-  const { data, error } = await supabase.from('servico').select('id,nome,preco,ativo')
-    .eq('estabelecimento_id', usuario.estabelecimento_id)
-    .order('nome', { ascending: true });
+const catalogos = {
+  servico: {
+    tabela: 'servico',
+    demo: () => dados.servicos,
+    prefixoDemo: 's',
+    naoEncontrado: 'Serviço não encontrado.',
+    duplicado: (nome) => `Já existe um serviço chamado "${nome}" nesta barbearia.`,
+  },
+  produto: {
+    tabela: 'produto',
+    demo: () => dados.produtos,
+    prefixoDemo: 'p',
+    naoEncontrado: 'Produto não encontrado.',
+    duplicado: (nome) => `Já existe um produto chamado "${nome}" nesta barbearia.`,
+  },
+};
+
+const camposItem = 'id,nome,preco,ativo';
+const formatarItem = (i) => ({ id: i.id, nome: i.nome, preco: Number(i.preco), ativo: i.ativo });
+
+function conferirBancoCatalogo(error, catalogo, nome) {
+  if (error?.code === '23505') throw falha(409, 'nome_duplicado', catalogo.duplicado(nome));
   conferirBanco(error);
-  return data.map(formatarServico);
 }
 
-async function criarServico(usuario, { nome, preco }) {
+async function conferirNomeLivre(catalogo, usuario, nome, ignorarId = null) {
+  let lista;
   if (ehDemo(usuario)) {
-    const novo = { id: `s${dados.servicos.length + 1}`, nome, preco, ativo: true };
-    dados.servicos.push(novo);
+    lista = catalogo.demo();
+  } else {
+    const { data, error } = await supabase.from(catalogo.tabela).select('id,nome')
+      .eq('estabelecimento_id', usuario.estabelecimento_id);
+    conferirBanco(error);
+    lista = data;
+  }
+  const chave = chaveNome(nome);
+  if (lista.some((i) => i.id !== ignorarId && chaveNome(i.nome) === chave)) {
+    throw falha(409, 'nome_duplicado', catalogo.duplicado(nome));
+  }
+}
+
+async function listarItens(tipo, usuario, { apenasAtivos = false } = {}) {
+  const catalogo = catalogos[tipo];
+  if (ehDemo(usuario)) {
+    return catalogo.demo()
+      .filter((i) => !apenasAtivos || i.ativo)
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  let consulta = supabase.from(catalogo.tabela).select(camposItem)
+    .eq('estabelecimento_id', usuario.estabelecimento_id);
+  if (apenasAtivos) consulta = consulta.eq('ativo', true);
+  const { data, error } = await consulta.order('nome', { ascending: true });
+  conferirBanco(error);
+  return data.map(formatarItem);
+}
+
+async function criarItem(tipo, usuario, { nome, preco }) {
+  const catalogo = catalogos[tipo];
+  await conferirNomeLivre(catalogo, usuario, nome);
+  if (ehDemo(usuario)) {
+    const lista = catalogo.demo();
+    const novo = { id: `${catalogo.prefixoDemo}${Date.now().toString(36)}${lista.length + 1}`, nome, preco, ativo: true };
+    lista.push(novo);
     return novo;
   }
-  const { data, error } = await supabase.from('servico')
+  const { data, error } = await supabase.from(catalogo.tabela)
     .insert({ estabelecimento_id: usuario.estabelecimento_id, nome, preco, ativo: true })
-    .select('id,nome,preco,ativo')
+    .select(camposItem)
     .single();
-  conferirBanco(error);
-  return formatarServico(data);
+  conferirBancoCatalogo(error, catalogo, nome);
+  return formatarItem(data);
 }
 
-async function editarServico(usuario, id, mudancas) {
+async function editarItem(tipo, usuario, id, mudancas) {
+  const catalogo = catalogos[tipo];
   if (ehDemo(usuario)) {
-    const servico = dados.servicos.find((s) => s.id === id);
-    if (!servico) throw falha(404, 'nao_encontrado', 'Serviço não encontrado.');
-    return Object.assign(servico, mudancas);
+    const item = catalogo.demo().find((i) => i.id === id);
+    if (!item) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+    if (mudancas.nome !== undefined) await conferirNomeLivre(catalogo, usuario, mudancas.nome, id);
+    return Object.assign(item, mudancas);
   }
-  const { data, error } = await supabase.from('servico').update(mudancas)
+  if (mudancas.nome !== undefined) await conferirNomeLivre(catalogo, usuario, mudancas.nome, id);
+  const { data, error } = await supabase.from(catalogo.tabela).update(mudancas)
     .eq('id', id)
     .eq('estabelecimento_id', usuario.estabelecimento_id)
-    .select('id,nome,preco,ativo')
+    .select(camposItem)
     .maybeSingle();
+  conferirBancoCatalogo(error, catalogo, mudancas.nome);
+  if (!data) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+  return formatarItem(data);
+}
+
+const listarServicos = (usuario, opcoes) => listarItens('servico', usuario, opcoes);
+const criarServico = (usuario, corpo) => criarItem('servico', usuario, corpo);
+const editarServico = (usuario, id, mudancas) => editarItem('servico', usuario, id, mudancas);
+
+const listarProdutos = (usuario, opcoes) => listarItens('produto', usuario, opcoes);
+const criarProduto = (usuario, corpo) => criarItem('produto', usuario, corpo);
+const editarProduto = (usuario, id, mudancas) => editarItem('produto', usuario, id, mudancas);
+
+// Produto já vendido continua ligado ao atendimento (produto_atendimento.produto_id),
+// então o banco recusa a exclusão. Nesse caso o dono deve desativar o produto.
+async function excluirProduto(usuario, id) {
+  const catalogo = catalogos.produto;
+  if (ehDemo(usuario)) {
+    const lista = catalogo.demo();
+    const posicao = lista.findIndex((p) => p.id === id);
+    if (posicao === -1) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+    lista.splice(posicao, 1);
+    return { ok: true };
+  }
+  const { data, error } = await supabase.from('produto').delete()
+    .eq('id', id)
+    .eq('estabelecimento_id', usuario.estabelecimento_id)
+    .select('id')
+    .maybeSingle();
+  if (error?.code === '23503') {
+    throw falha(409, 'produto_em_uso', 'Este produto já foi vendido em atendimentos. Desative-o em vez de excluir.');
+  }
   conferirBanco(error);
-  if (!data) throw falha(404, 'nao_encontrado', 'Serviço não encontrado.');
-  return formatarServico(data);
+  if (!data) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+  return { ok: true };
 }
 
 // ---------- Barbearia ----------
@@ -284,8 +432,9 @@ async function gerarNovoCodigo(usuario) {
 }
 
 module.exports = {
-  responder, responderFalha,
-  listarEquipe, listarHistoricoEscote, aprovarPedido, recusarPedido, alterarEscote, removerMembro,
+  responder, responderFalha, falha, ehDemo, buscarVinculo,
+  listarEquipe, listarHistoricoEscote, aprovarPedido, recusarPedido, alterarEscote, historicoEscote, removerMembro,
   listarServicos, criarServico, editarServico,
+  listarProdutos, criarProduto, editarProduto, excluirProduto, chaveNome,
   obterBarbearia, editarBarbearia, gerarNovoCodigo,
 };

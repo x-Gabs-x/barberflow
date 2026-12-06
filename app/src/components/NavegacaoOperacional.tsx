@@ -127,6 +127,11 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
 
   async function encerrarSessao() {
     await sair();
+    if (Platform.OS === 'web') {
+      router.replace('/');
+      requestAnimationFrame(() => router.push('/acesso/login'));
+      return;
+    }
     router.replace('/acesso/login');
   }
 
