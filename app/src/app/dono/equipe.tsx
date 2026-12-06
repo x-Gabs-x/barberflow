@@ -1,18 +1,12 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Botao from '../../components/Botao';
+import Campo from '../../components/Campo';
 import Card from '../../components/Card';
 import SeloStatus from '../../components/SeloStatus';
-import { api, ErroApi } from '../../api/cliente';
+import { ErroApi } from '../../api/cliente';
+import { AlteracaoEscote, equipeApi, ESCOTE_PADRAO, Membro } from '../../api/equipe';
 import { cores } from '../../theme';
-
-type Membro = {
-  id: string;
-  usuario: { id: string; nome_completo: string };
-  perfil: 'dono' | 'parceiro' | 'recepcao';
-  escote_percentual: number | null;
-  status: 'ativo' | 'aguardando';
-};
 
 type Aviso = { texto: string; erro: boolean } | null;
 
@@ -21,6 +15,20 @@ const nomesPerfil = { dono: 'Dono', parceiro: 'Parceiro', recepcao: 'Recepção'
 function iniciais(nome: string) {
   const partes = nome.trim().split(' ');
   return (partes[0][0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
+}
+
+// Escote: número inteiro de 0 a 100 (vírgula ou ponto não são aceitos).
+function lerEscote(texto: string) {
+  const limpo = texto.trim().replace('%', '');
+  const n = Number(limpo);
+  return limpo !== '' && Number.isInteger(n) && n >= 0 && n <= 100 ? n : null;
+}
+
+function dataHora(iso: string | null) {
+  if (!iso) return 'data não informada';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'data não informada';
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function Cabecalho({ membro, status }: { membro: Membro; status: 'ativo' | 'aguardando' }) {
@@ -38,9 +46,33 @@ function Cabecalho({ membro, status }: { membro: Membro; status: 'ativo' | 'agua
   );
 }
 
+function Historico({ itens }: { itens: AlteracaoEscote[] | 'carregando' }) {
+  if (itens === 'carregando') return <Text style={estilos.suave}>Carregando histórico…</Text>;
+  if (!itens.length) return <Text style={estilos.suave}>Nenhuma alteração registrada.</Text>;
+  return (
+    <View style={estilos.historico}>
+      {itens.map((h) => (
+        <View key={h.id} style={estilos.itemHistorico}>
+          <Text style={estilos.textoHistorico}>
+            {h.percentual_anterior === null
+              ? `Entrou com ${h.percentual_novo}%`
+              : `${h.percentual_anterior}% → ${h.percentual_novo}%`}
+          </Text>
+          <Text style={estilos.detalheHistorico}>
+            {dataHora(h.alterado_em)}
+            {h.alterado_por?.nome_completo ? ` · por ${h.alterado_por.nome_completo}` : ''}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export default function Equipe() {
   const [equipe, setEquipe] = useState<Membro[]>([]);
   const [pedidos, setPedidos] = useState<Membro[]>([]);
+  const [escotes, setEscotes] = useState<Record<string, string>>({});
+  const [historicos, setHistoricos] = useState<Record<string, AlteracaoEscote[] | 'carregando'>>({});
   const [aviso, setAviso] = useState<Aviso>(null);
   const [confirmarRemocao, setConfirmarRemocao] = useState<string | null>(null);
   const rolagem = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -57,19 +89,53 @@ export default function Equipe() {
   function preencher(ativos: Membro[], aguardando: Membro[]) {
     setEquipe(ativos);
     setPedidos(aguardando);
+    const valores: Record<string, string> = {};
+    [...ativos, ...aguardando].forEach((m) => {
+      const escote = m.escote_percentual ?? ESCOTE_PADRAO[m.perfil];
+      valores[m.id] = escote === null ? '' : String(escote);
+    });
+    setEscotes(valores);
   }
 
   useEffect(() => {
-    Promise.all([api.get<Membro[]>('/equipe'), api.get<Membro[]>('/equipe/pedidos')])
+    Promise.all([equipeApi.ativos(), equipeApi.pedidos()])
       .then(([ativos, aguardando]) => preencher(ativos, aguardando))
       .catch((e) => setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }));
   }, []);
 
-  async function aprovar(pedido: Membro) {
+  async function carregarHistorico(membroId: string) {
+    setHistoricos((h) => ({ ...h, [membroId]: 'carregando' }));
     try {
-      await api.post(`/equipe/pedidos/${pedido.id}/aprovar`);
+      const itens = await equipeApi.historicoEscote(membroId);
+      setHistoricos((h) => ({ ...h, [membroId]: itens }));
+    } catch (e) {
+      setHistoricos((h) => {
+        const { [membroId]: _, ...resto } = h;
+        return resto;
+      });
+      mostrarErro(e);
+    }
+  }
+
+  function alternarHistorico(membroId: string) {
+    if (historicos[membroId]) {
+      const { [membroId]: _, ...resto } = historicos;
+      return setHistoricos(resto);
+    }
+    void carregarHistorico(membroId);
+  }
+
+  async function aprovar(pedido: Membro) {
+    let escote: number | undefined;
+    if (pedido.perfil !== 'recepcao') {
+      const lido = lerEscote(escotes[pedido.id] ?? '');
+      if (lido === null) return avisar('O escote deve ser um número inteiro de 0 a 100.', true);
+      escote = lido;
+    }
+    try {
+      const r = await equipeApi.aprovar(pedido.id, escote);
       setPedidos(pedidos.filter((p) => p.id !== pedido.id));
-      setEquipe([...equipe, { ...pedido, status: 'ativo', escote_percentual: pedido.perfil === 'dono' ? 100 : pedido.perfil === 'parceiro' ? 40 : null }]);
+      setEquipe([...equipe, { ...pedido, status: 'ativo', escote_percentual: r.escote_percentual }]);
       avisar(`${pedido.usuario.nome_completo} entrou na equipe.`);
     } catch (e) {
       mostrarErro(e);
@@ -78,9 +144,23 @@ export default function Equipe() {
 
   async function recusar(pedido: Membro) {
     try {
-      await api.post(`/equipe/pedidos/${pedido.id}/recusar`);
+      await equipeApi.recusar(pedido.id);
       setPedidos(pedidos.filter((p) => p.id !== pedido.id));
       avisar(`Pedido de ${pedido.usuario.nome_completo} recusado.`);
+    } catch (e) {
+      mostrarErro(e);
+    }
+  }
+
+  async function salvarEscote(membro: Membro) {
+    const percentual = lerEscote(escotes[membro.id] ?? '');
+    if (percentual === null) return avisar('O escote deve ser um número inteiro de 0 a 100.', true);
+    try {
+      const r = await equipeApi.alterarEscote(membro.id, percentual);
+      if (!r.alterado) return avisar(`O escote de ${membro.usuario.nome_completo} já é ${percentual}%.`);
+      setEquipe(equipe.map((m) => (m.id === membro.id ? { ...m, escote_percentual: percentual } : m)));
+      if (historicos[membro.id]) void carregarHistorico(membro.id);
+      avisar(`Escote de ${membro.usuario.nome_completo}: ${r.percentual_anterior ?? '-'}% → ${percentual}%. Vale para os próximos atendimentos.`);
     } catch (e) {
       mostrarErro(e);
     }
@@ -92,7 +172,7 @@ export default function Equipe() {
     }
     setConfirmarRemocao(null);
     try {
-      await api.delete(`/equipe/${membro.id}`);
+      await equipeApi.remover(membro.id);
       setEquipe(equipe.filter((m) => m.id !== membro.id));
       avisar(`${membro.usuario.nome_completo} foi removido da equipe.`);
     } catch (e) {
@@ -117,8 +197,14 @@ export default function Equipe() {
       {pedidos.map((p) => (
         <Card key={p.id}>
           <Cabecalho membro={p} status="aguardando" />
-          {p.perfil === 'parceiro' ? (
-            <Text style={estilos.suave}>Escote definido automaticamente: 40% para o barbeiro.</Text>
+          {p.perfil !== 'recepcao' ? (
+            <Campo
+              rotulo={`Escote (%) · padrão ${ESCOTE_PADRAO[p.perfil]}%`}
+              valor={escotes[p.id] ?? ''}
+              onChangeText={(t) => setEscotes({ ...escotes, [p.id]: t })}
+              keyboardType="numeric"
+              placeholder={String(ESCOTE_PADRAO[p.perfil])}
+            />
           ) : null}
           <View style={estilos.linha}>
             <View style={{ flex: 1 }}>
@@ -135,22 +221,41 @@ export default function Equipe() {
       {equipe.map((m) => (
         <Card key={m.id}>
           <Cabecalho membro={m} status="ativo" />
-          {m.perfil === 'parceiro' ? (
-            <Text style={estilos.suave}>Fica com 40% · Barbearia 60%</Text>
-          ) : m.perfil === 'dono' ? (
-            <Text style={estilos.suave}>Quando atende como barbeiro, fica com 100% do valor.</Text>
+          {m.perfil !== 'recepcao' && m.escote_percentual !== null ? (
+            <Text style={estilos.suave}>
+              Fica com {m.escote_percentual}% · Barbearia {100 - m.escote_percentual}%
+            </Text>
           ) : null}
-          <View style={estilos.linha}>
-            {m.perfil !== 'dono' ? (
-              <View style={{ flex: 1 }}>
-                <Botao
-                  titulo={confirmarRemocao === m.id ? 'Confirmar' : 'Remover'}
-                  variante="perigo"
-                  onPress={() => remover(m)}
-                />
+          {m.perfil !== 'recepcao' ? (
+            <>
+              <Campo
+                rotulo="Escote (%)"
+                valor={escotes[m.id] ?? ''}
+                onChangeText={(t) => setEscotes({ ...escotes, [m.id]: t })}
+                keyboardType="numeric"
+              />
+              <View style={estilos.linha}>
+                <View style={{ flex: 1 }}>
+                  <Botao
+                    titulo={historicos[m.id] ? 'Ocultar histórico' : 'Ver histórico'}
+                    variante="secundario"
+                    onPress={() => alternarHistorico(m.id)}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Botao titulo="Salvar escote" onPress={() => salvarEscote(m)} />
+                </View>
               </View>
-            ) : null}
-          </View>
+              {historicos[m.id] ? <Historico itens={historicos[m.id]} /> : null}
+            </>
+          ) : null}
+          {m.perfil !== 'dono' ? (
+            <Botao
+              titulo={confirmarRemocao === m.id ? 'Confirmar remoção' : 'Remover da equipe'}
+              variante="perigo"
+              onPress={() => remover(m)}
+            />
+          ) : null}
           {confirmarRemocao === m.id ? (
             <Text style={{ color: cores.erro, fontSize: 13 }}>
               Toque em Confirmar para remover {m.usuario.nome_completo} da equipe.
@@ -172,6 +277,10 @@ const estilos = StyleSheet.create({
   avatarTexto: { color: cores.dourado, fontWeight: '700', fontSize: 16 },
   nome: { fontSize: 17, fontWeight: '600', color: cores.texto },
   suave: { fontSize: 14, color: cores.textoSuave },
+  historico: { gap: 8, borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 10 },
+  itemHistorico: { gap: 2 },
+  textoHistorico: { fontSize: 15, fontWeight: '600', color: cores.texto },
+  detalheHistorico: { fontSize: 13, color: cores.textoSuave },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },
   avisoErro: { backgroundColor: cores.erroFundo },

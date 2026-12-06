@@ -17,6 +17,7 @@ require.cache[moduloSupabase] = {
         insert(dados) { consulta.operacao = 'insert'; consulta.dados = dados; return this; },
         update(dados) { consulta.operacao = 'update'; consulta.dados = dados; return this; },
         eq(campo, valor) { consulta.filtros[campo] = valor; return this; },
+        in(campo, valores) { consulta.filtros[campo] = valores; return this; },
         order() { return this; },
         single() { return this; },
         maybeSingle() { return this; },
@@ -61,17 +62,32 @@ test('demo: preço e desativação do serviço ficam salvos', async () => {
   await assert.rejects(parte5.editarServico(demo, 'nao-existe', { preco: 1 }), (e) => e.status === 404);
 });
 
-test('demo: parceiro recebe escote fixo de 40% ao ser aprovado', async () => {
+test('demo: parceiro aprovado sem escote informado fica com o padrão de 40% e ganha histórico', async () => {
   await parte5.aprovarPedido(demo, 'v3');
   assert.equal((await parte5.listarEquipe(demo, 'aguardando')).length, 0);
   const diego = (await parte5.listarEquipe(demo, 'ativo')).find((m) => m.id === 'v3');
   assert.equal(diego.escote_percentual, 40);
+  const historico = await parte5.historicoEscote(demo, 'v3');
+  assert.equal(historico.length, 1);
+  assert.equal(historico[0].percentual_anterior, null);
+  assert.equal(historico[0].percentual_novo, 40);
 });
 
-test('demo: escote do dono é fixo em 100%, mas o dono não pode ser removido', async () => {
-  await assert.rejects(parte5.alterarEscote(demo, 'v1', 80), (e) => e.codigo === 'escote_fixo');
+test('demo: escote é configurável e cada mudança entra no histórico, mais recente primeiro', async () => {
+  const r = await parte5.alterarEscote(demo, 'v1', 80);
+  assert.deepEqual(r, { ok: true, alterado: true, percentual_anterior: 100, percentual_novo: 80 });
   const donoDemo = (await parte5.listarEquipe(demo, 'ativo')).find((m) => m.id === 'v1');
-  assert.equal(donoDemo.escote_percentual, 100);
+  assert.equal(donoDemo.escote_percentual, 80);
+
+  const historico = await parte5.historicoEscote(demo, 'v1');
+  assert.equal(historico[0].percentual_anterior, 100);
+  assert.equal(historico[0].percentual_novo, 80);
+  assert.equal(historico[0].alterado_por.nome_completo, 'Dono de Teste');
+
+  const repetido = await parte5.alterarEscote(demo, 'v1', 80);
+  assert.equal(repetido.alterado, false);
+  assert.equal((await parte5.historicoEscote(demo, 'v1')).length, historico.length);
+
   await assert.rejects(parte5.removerMembro(demo, 'v1'), (e) => e.codigo === 'dono_nao_removivel');
 });
 
@@ -120,13 +136,22 @@ test('banco: editar serviço de outra barbearia responde 404', async () => {
 });
 
 test('banco: aprovar parceiro ativa o vínculo e registra o histórico do escote', async () => {
-  preparar(vinculo('parceiro', 'aguardando', 40), ok);
+  preparar(vinculo('parceiro', 'aguardando', 40), ok, { data: null, error: null });
   const r = await parte5.aprovarPedido(dono, 'v9');
   assert.deepEqual(r, { ok: true, escote_percentual: 40 });
   const [busca, atualizacao, historico] = consultas;
   assert.deepEqual(busca.filtros, { id: 'v9', estabelecimento_id: 'b-minha', status: 'aguardando' });
   assert.deepEqual(atualizacao.dados, { status: 'ativo', escote_percentual: 40 });
-  assert.equal(consultas.length, 2);
+  assert.equal(historico.tabela, 'historico_escote');
+  assert.deepEqual(historico.dados, { vinculo_id: 'v9', percentual_anterior: null, percentual_novo: 40, alterado_por: 'u-dono' });
+});
+
+test('banco: dono pode aprovar parceiro já com outro escote', async () => {
+  preparar(vinculo('parceiro', 'aguardando', 40), ok, { data: null, error: null });
+  const r = await parte5.aprovarPedido(dono, 'v9', 55);
+  assert.equal(r.escote_percentual, 55);
+  assert.equal(consultas[1].dados.escote_percentual, 55);
+  assert.equal(consultas[2].dados.percentual_novo, 55);
 });
 
 test('banco: recepção é aprovada sem escote e sem histórico', async () => {
@@ -143,26 +168,63 @@ test('banco: recusar marca o pedido como recusado', async () => {
   assert.deepEqual(consultas[1].dados, { status: 'recusado' });
 });
 
-test('banco: escote do dono é fixo em 100%', async () => {
-  preparar(vinculo('dono', 'ativo', 100));
-  await assert.rejects(parte5.alterarEscote(dono, 'v9', 65), (e) => e.codigo === 'escote_fixo');
-  assert.equal(consultas.length, 1);
+test('banco: mudar escote grava o novo valor e o anterior no histórico', async () => {
+  preparar(vinculo('parceiro', 'ativo', 40), ok, { data: null, error: null });
+  const r = await parte5.alterarEscote(dono, 'v9', 60);
+  assert.deepEqual(r, { ok: true, alterado: true, percentual_anterior: 40, percentual_novo: 60 });
+  assert.deepEqual(consultas[1].filtros, { id: 'v9', estabelecimento_id: 'b-minha', status: 'ativo' });
+  assert.deepEqual(consultas[1].dados, { escote_percentual: 60 });
+  assert.deepEqual(consultas[2].dados, { vinculo_id: 'v9', percentual_anterior: 40, percentual_novo: 60, alterado_por: 'u-dono' });
 });
 
-test('banco: escote de parceiro não pode ser alterado dos 40%', async () => {
+test('banco: escote do dono também é configurável', async () => {
+  preparar(vinculo('dono', 'ativo', 100), ok, { data: null, error: null });
+  const r = await parte5.alterarEscote(dono, 'v9', 65);
+  assert.equal(r.percentual_novo, 65);
+  assert.equal(consultas.length, 3);
+});
+
+test('banco: salvar o mesmo escote não grava nada', async () => {
   preparar(vinculo('parceiro', 'ativo', 40));
-  await assert.rejects(parte5.alterarEscote(dono, 'v9', 60), (e) => e.codigo === 'escote_fixo');
+  const r = await parte5.alterarEscote(dono, 'v9', 40);
+  assert.equal(r.alterado, false);
   assert.equal(consultas.length, 1);
 });
 
-test('migração ajusta vínculos existentes e fixa parceiros em 40%', () => {
+test('banco: histórico do escote vem com o nome de quem alterou, mais recente primeiro', async () => {
+  preparar(
+    vinculo('parceiro', 'ativo', 60),
+    { data: [
+      { id: 'h1', vinculo_id: 'v9', percentual_anterior: null, percentual_novo: '40.00', alterado_por: 'u-dono', criado_em: '2026-11-01T10:00:00Z' },
+      { id: 'h2', vinculo_id: 'v9', percentual_anterior: '40.00', percentual_novo: '60.00', alterado_por: 'u-dono', criado_em: '2026-11-20T10:00:00Z' },
+    ], error: null },
+    { data: [{ id: 'u-dono', nome_completo: 'Ana Dona' }], error: null },
+  );
+  const historico = await parte5.historicoEscote(dono, 'v9');
+  assert.deepEqual(historico.map((h) => h.id), ['h2', 'h1']);
+  assert.deepEqual(historico[0], {
+    id: 'h2', percentual_anterior: 40, percentual_novo: 60, alterado_em: '2026-11-20T10:00:00Z',
+    alterado_por: { id: 'u-dono', nome_completo: 'Ana Dona' },
+  });
+  assert.deepEqual(consultas[0].filtros, { id: 'v9', estabelecimento_id: 'b-minha', status: 'ativo' });
+  assert.equal(consultas[1].tabela, 'historico_escote');
+  assert.deepEqual(consultas[1].filtros, { vinculo_id: 'v9' });
+  assert.deepEqual(consultas[2].filtros.id, ['u-dono']);
+});
+
+test('banco: histórico de pessoa de outra barbearia responde 404', async () => {
+  preparar({ data: null, error: null });
+  await assert.rejects(parte5.historicoEscote(dono, 'v-outro'), (e) => e.status === 404);
+  assert.equal(consultas.length, 1);
+});
+
+test('migração da Fase 2 tira o escote fixo e deixa 0 a 100 com padrão 40/100', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const sql = fs.readFileSync(path.join(__dirname, '../sql/20261110_escote_parceiros_40.sql'), 'utf8');
-  assert.match(sql, /update public\.vinculo[\s\S]*set escote_percentual = 40[\s\S]*perfil = 'parceiro'/i);
-  assert.match(sql, /before insert or update on public\.vinculo/i);
-  assert.match(sql, /new\.escote_percentual := 40/i);
-  assert.match(sql, /vinculo_parceiro_escote_40[\s\S]*is not distinct from 40/i);
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 2/20261122_escote_configuravel.sql'), 'utf8');
+  assert.match(sql, /drop constraint if exists vinculo_parceiro_escote_40/i);
+  assert.match(sql, /when 'dono' then 100 else 40/i);
+  assert.match(sql, /escote_percentual between 0 and 100/i);
 });
 
 test('banco: recepção não tem escote', async () => {

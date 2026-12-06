@@ -102,8 +102,27 @@ async function atualizarVinculo(usuario, id, statusAtual, mudancas) {
   if (!data) throw falha(404, 'nao_encontrado', 'Pessoa não encontrada.');
 }
 
+// ---------- Escote configurável ----------
+// O escote é a parte do valor que fica com quem atendeu (0 a 100%).
+// Padrão do banco (trigger bf_escote_padrao): parceiro 40%, dono 100%; recepção não tem escote.
+// O dono pode mudar o escote de cada pessoa; toda mudança fica em historico_escote.
+// Atendimentos já encerrados guardam o percentual da época, então mudar o escote
+// só vale para os próximos atendimentos.
+
+const ESCOTE_PADRAO = { dono: 100, parceiro: 40, recepcao: null };
+
 async function registrarEscote(usuario, vinculoId, anterior, novo) {
-  if (ehDemo(usuario)) return;
+  if (ehDemo(usuario)) {
+    dados.historicoEscote.push({
+      id: `h${dados.historicoEscote.length + 1}`,
+      vinculo_id: vinculoId,
+      percentual_anterior: anterior,
+      percentual_novo: novo,
+      alterado_por: usuario.id,
+      alterado_em: new Date().toISOString(),
+    });
+    return;
+  }
   const { error } = await supabase.from('historico_escote').insert({
     vinculo_id: vinculoId,
     percentual_anterior: anterior,
@@ -113,13 +132,16 @@ async function registrarEscote(usuario, vinculoId, anterior, novo) {
   conferirBanco(error);
 }
 
-async function aprovarPedido(usuario, id) {
+// Na aprovação o dono pode informar o escote; sem informar, vale o padrão do perfil.
+async function aprovarPedido(usuario, id, escote) {
   const pedido = await buscarVinculo(usuario, id, 'aguardando');
-  const escoteFinal = pedido.perfil === 'dono' ? 100 : pedido.perfil === 'parceiro' ? 40 : null;
+  // Recepção não tem escote: um valor enviado por engano é ignorado.
+  const escoteFinal = pedido.perfil === 'recepcao'
+    ? null
+    : escote ?? pedido.escote_percentual ?? ESCOTE_PADRAO[pedido.perfil];
   await atualizarVinculo(usuario, id, 'aguardando', { status: 'ativo', escote_percentual: escoteFinal });
-  if (escoteFinal !== null && pedido.escote_percentual !== escoteFinal) {
-    await registrarEscote(usuario, id, pedido.escote_percentual, escoteFinal);
-  }
+  // Primeira linha do histórico: o escote com que a pessoa entrou na equipe.
+  if (escoteFinal !== null) await registrarEscote(usuario, id, null, escoteFinal);
   return { ok: true, escote_percentual: escoteFinal };
 }
 
@@ -134,10 +156,52 @@ async function alterarEscote(usuario, id, percentual) {
   if (membro.perfil === 'recepcao') {
     throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
   }
-  if (membro.perfil === 'parceiro') {
-    throw falha(400, 'escote_fixo', 'O escote dos barbeiros é fixo em 40%.');
+  const anterior = membro.escote_percentual;
+  if (anterior === percentual) {
+    return { ok: true, alterado: false, percentual_anterior: anterior, percentual_novo: percentual };
   }
-  throw falha(400, 'escote_fixo', 'O escote do dono é fixo em 100% nos atendimentos que ele realiza.');
+  await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
+  await registrarEscote(usuario, id, anterior, percentual);
+  return { ok: true, alterado: true, percentual_anterior: anterior, percentual_novo: percentual };
+}
+
+const formatarHistorico = (h, nomes) => ({
+  id: h.id,
+  percentual_anterior: numeroOuNulo(h.percentual_anterior),
+  percentual_novo: numeroOuNulo(h.percentual_novo),
+  alterado_em: h.alterado_em ?? h.criado_em ?? null,
+  alterado_por: h.alterado_por
+    ? { id: h.alterado_por, nome_completo: nomes.get(h.alterado_por) ?? null }
+    : null,
+});
+
+const maisRecentePrimeiro = (a, b) => String(b.alterado_em ?? '').localeCompare(String(a.alterado_em ?? ''));
+
+async function historicoEscote(usuario, id) {
+  const membro = await buscarVinculo(usuario, id, 'ativo');
+  if (membro.perfil === 'recepcao') return [];
+
+  if (ehDemo(usuario)) {
+    const nomes = new Map(dados.equipe.map((m) => [m.usuario.id, m.usuario.nome_completo]));
+    nomes.set(usuario.id, 'Dono de Teste');
+    return dados.historicoEscote
+      .filter((h) => h.vinculo_id === id)
+      .map((h) => formatarHistorico(h, nomes))
+      .sort(maisRecentePrimeiro);
+  }
+
+  // select('*'): a coluna de data pode se chamar alterado_em ou criado_em, conforme o banco.
+  const { data, error } = await supabase.from('historico_escote').select('*').eq('vinculo_id', id);
+  conferirBanco(error);
+
+  const ids = [...new Set(data.map((h) => h.alterado_por).filter(Boolean))];
+  let nomes = new Map();
+  if (ids.length) {
+    const resposta = await supabase.from('usuario').select('id,nome_completo').in('id', ids);
+    conferirBanco(resposta.error);
+    nomes = new Map(resposta.data.map((u) => [u.id, u.nome_completo]));
+  }
+  return data.map((h) => formatarHistorico(h, nomes)).sort(maisRecentePrimeiro);
 }
 
 async function removerMembro(usuario, id) {
@@ -348,7 +412,7 @@ async function gerarNovoCodigo(usuario) {
 
 module.exports = {
   responder, responderFalha,
-  listarEquipe, aprovarPedido, recusarPedido, alterarEscote, removerMembro,
+  listarEquipe, aprovarPedido, recusarPedido, alterarEscote, historicoEscote, removerMembro,
   listarServicos, criarServico, editarServico,
   listarProdutos, criarProduto, editarProduto, excluirProduto, chaveNome,
   obterBarbearia, editarBarbearia, gerarNovoCodigo,
