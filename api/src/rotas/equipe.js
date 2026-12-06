@@ -1,6 +1,7 @@
 const express = require('express');
 const { exigirPerfil } = require('../middlewares/autenticar');
 const parte5 = require('../servicos/parte5');
+const { redefinirSenhaMembro } = require('../servicos/redefinir-senha');
 const router = express.Router();
 const { z, percentual, idRota, validar } = require('../validar-dados');
 
@@ -28,6 +29,9 @@ router.patch('/:id/escote', validar(parametroId, 'params'), validar(novoEscote),
   parte5.alterarEscote(req.usuario, req.params.id, req.body.percentual)));
 router.get('/:id/escote/historico', validar(parametroId, 'params'), responder((req) =>
   parte5.historicoEscote(req.usuario, req.params.id)));
+// Gera uma senha temporária (vale 24 h) e obriga a pessoa a criar uma nova no próximo acesso.
+router.post('/:id/redefinir-senha', validar(parametroId, 'params'), responder((req) =>
+  redefinirSenhaMembro(req.usuario, req.params.id)));
 router.delete('/:id', validar(parametroId, 'params'), responder((req) =>
   parte5.removerMembro(req.usuario, req.params.id)));
 

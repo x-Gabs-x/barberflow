@@ -87,6 +87,7 @@ test('login válido devolve JWT, usuário e vínculos ativos com perfil por barb
       { id: 'b1', nome: 'Barbearia Um', perfil: 'dono' },
       { id: 'b2', nome: 'Barbearia Dois', perfil: 'parceiro' },
     ],
+    trocar_senha: false,
   });
   assert.equal(JSON.stringify(r.res.body).includes('nao-retornar'), false);
   assert.deepEqual(r.chamadasAuth, [{ email: usuario.email, password: 'SenhaTeste123' }]);
@@ -223,7 +224,7 @@ test('JWT retornado pode ser verificado pelo middleware e selecionar a barbearia
   await autenticarMockado(req, res, () => { proximo = true; });
   assert.equal(proximo, true);
   assert.equal(tokenVerificado, TOKEN);
-  assert.deepEqual(req.usuario, { id: ID, perfil: 'parceiro', estabelecimento_id: 'b2', escote_percentual: 40 });
+  assert.deepEqual(req.usuario, { id: ID, perfil: 'parceiro', estabelecimento_id: 'b2', escote_percentual: 40, trocar_senha: false });
 
   const reqInvalida = { headers: { authorization: `Bearer ${TOKEN}`, 'x-barbearia': 'barbearia-sem-vinculo' } };
   const resInvalida = { status(codigo) { this.statusCode = codigo; return this; }, json(corpo) { this.body = corpo; return this; } };

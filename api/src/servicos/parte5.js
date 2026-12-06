@@ -411,7 +411,7 @@ async function gerarNovoCodigo(usuario) {
 }
 
 module.exports = {
-  responder, responderFalha,
+  responder, responderFalha, falha, ehDemo, buscarVinculo,
   listarEquipe, aprovarPedido, recusarPedido, alterarEscote, historicoEscote, removerMembro,
   listarServicos, criarServico, editarServico,
   listarProdutos, criarProduto, editarProduto, excluirProduto, chaveNome,

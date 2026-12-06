@@ -5,7 +5,7 @@ import Campo from '../../components/Campo';
 import Card from '../../components/Card';
 import SeloStatus from '../../components/SeloStatus';
 import { ErroApi } from '../../api/cliente';
-import { AlteracaoEscote, equipeApi, ESCOTE_PADRAO, Membro } from '../../api/equipe';
+import { AlteracaoEscote, equipeApi, ESCOTE_PADRAO, Membro, SenhaRedefinida } from '../../api/equipe';
 import { cores } from '../../theme';
 
 type Aviso = { texto: string; erro: boolean } | null;
@@ -75,6 +75,8 @@ export default function Equipe() {
   const [historicos, setHistoricos] = useState<Record<string, AlteracaoEscote[] | 'carregando'>>({});
   const [aviso, setAviso] = useState<Aviso>(null);
   const [confirmarRemocao, setConfirmarRemocao] = useState<string | null>(null);
+  const [confirmarSenha, setConfirmarSenha] = useState<string | null>(null);
+  const [senhaGerada, setSenhaGerada] = useState<SenhaRedefinida | null>(null);
   const rolagem = useRef<ComponentRef<typeof ScrollView>>(null);
 
   function avisar(texto: string, erro = false) {
@@ -166,6 +168,18 @@ export default function Equipe() {
     }
   }
 
+  async function redefinirSenha(membro: Membro) {
+    if (confirmarSenha !== membro.id) return setConfirmarSenha(membro.id);
+    setConfirmarSenha(null);
+    try {
+      setSenhaGerada(await equipeApi.redefinirSenha(membro.id));
+      setAviso(null);
+      rolagem.current?.scrollTo({ y: 0, animated: true });
+    } catch (e) {
+      mostrarErro(e);
+    }
+  }
+
   async function remover(membro: Membro) {
     if (confirmarRemocao !== membro.id) {
       return setConfirmarRemocao(membro.id);
@@ -186,6 +200,21 @@ export default function Equipe() {
         <View style={[estilos.aviso, aviso.erro ? estilos.avisoErro : estilos.avisoOk]}>
           <Text style={{ color: aviso.erro ? cores.erro : cores.ok, fontWeight: '500' }}>{aviso.texto}</Text>
         </View>
+      ) : null}
+
+      {senhaGerada ? (
+        <Card style={estilos.cartaoSenha}>
+          <Text style={estilos.nome}>Senha temporária de {senhaGerada.usuario.nome_completo}</Text>
+          <Text selectable style={estilos.senha}>{senhaGerada.senha_temporaria}</Text>
+          <Text style={estilos.suave}>
+            Passe esta senha pessoalmente. Ela vale até {dataHora(senhaGerada.expira_em)} e, no primeiro
+            acesso, a pessoa vai precisar criar uma senha nova. Ela não aparece de novo depois que você fechar.
+          </Text>
+          {senhaGerada.demonstracao ? (
+            <Text style={estilos.suave}>Modo de demonstração: nenhuma senha foi alterada de verdade.</Text>
+          ) : null}
+          <Botao titulo="Já anotei, fechar" variante="secundario" onPress={() => setSenhaGerada(null)} />
+        </Card>
       ) : null}
 
       <Text style={estilos.secao}>Pedidos de entrada ({pedidos.length})</Text>
@@ -250,11 +279,27 @@ export default function Equipe() {
             </>
           ) : null}
           {m.perfil !== 'dono' ? (
-            <Botao
-              titulo={confirmarRemocao === m.id ? 'Confirmar remoção' : 'Remover da equipe'}
-              variante="perigo"
-              onPress={() => remover(m)}
-            />
+            <View style={estilos.linha}>
+              <View style={{ flex: 1 }}>
+                <Botao
+                  titulo={confirmarSenha === m.id ? 'Confirmar' : 'Redefinir senha'}
+                  variante="secundario"
+                  onPress={() => redefinirSenha(m)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Botao
+                  titulo={confirmarRemocao === m.id ? 'Confirmar remoção' : 'Remover'}
+                  variante="perigo"
+                  onPress={() => remover(m)}
+                />
+              </View>
+            </View>
+          ) : null}
+          {confirmarSenha === m.id ? (
+            <Text style={estilos.suave}>
+              Toque em Confirmar para gerar uma senha temporária para {m.usuario.nome_completo}. A senha atual deixa de funcionar.
+            </Text>
           ) : null}
           {confirmarRemocao === m.id ? (
             <Text style={{ color: cores.erro, fontSize: 13 }}>
@@ -281,6 +326,8 @@ const estilos = StyleSheet.create({
   itemHistorico: { gap: 2 },
   textoHistorico: { fontSize: 15, fontWeight: '600', color: cores.texto },
   detalheHistorico: { fontSize: 13, color: cores.textoSuave },
+  cartaoSenha: { borderColor: cores.dourado, borderWidth: 1 },
+  senha: { fontSize: 28, fontWeight: '700', letterSpacing: 2, color: cores.marinho },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },
   avisoErro: { backgroundColor: cores.erroFundo },

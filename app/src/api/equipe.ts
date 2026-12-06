@@ -18,6 +18,15 @@ export type AlteracaoEscote = {
   alterado_por: { id: string; nome_completo: string | null } | null;
 };
 
+// Senha temporária gerada pelo dono: aparece uma vez só, para ser passada pessoalmente.
+export type SenhaRedefinida = {
+  ok: boolean;
+  usuario: { id: string; nome_completo: string };
+  senha_temporaria: string;
+  expira_em: string;
+  demonstracao?: boolean;
+};
+
 // Padrão do banco quando o dono não informa outro valor.
 export const ESCOTE_PADRAO: Record<PerfilEquipe, number | null> = { dono: 100, parceiro: 40, recepcao: null };
 
@@ -35,5 +44,7 @@ export const equipeApi = {
       `/equipe/${encodeURIComponent(id)}/escote`, { percentual }
     ),
   historicoEscote: (id: string) => api.get<AlteracaoEscote[]>(`/equipe/${encodeURIComponent(id)}/escote/historico`),
+  redefinirSenha: (id: string) =>
+    api.post<SenhaRedefinida>(`/equipe/${encodeURIComponent(id)}/redefinir-senha`),
   remover: (id: string) => api.delete<{ ok: boolean }>(`/equipe/${encodeURIComponent(id)}`),
 };

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { Href, Redirect, useRouter } from 'expo-router';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
 import { api, ErroApi, errosPorCampo } from '../../api/cliente';
@@ -12,7 +12,12 @@ type RespostaLogin = {
   token: string;
   usuario: { id: string; nome_completo: string; perfil: Perfil };
   barbearias: Barbearia[];
+  // true quando a pessoa entrou com a senha temporária gerada pelo dono.
+  trocar_senha?: boolean;
 };
+
+// Tela "Criar nova senha" (PATCH /me/senha). Contrato em api/docs/redefinir-senha.md.
+const ROTA_NOVA_SENHA = '/acesso/nova-senha' as Href;
 
 function mensagemDoErro(erro: unknown) {
   if (!(erro instanceof ErroApi)) return 'Não foi possível acessar a API. Verifique sua conexão e tente novamente.';
@@ -61,7 +66,8 @@ export default function TelaLogin() {
     try {
       setCarregando(true);
       await guardarSessao(dados.token, barbearia.id, barbearia.perfil);
-      router.replace(rotaDoPerfil(barbearia.perfil));
+      // Com senha temporária a API só libera /me até a senha nova ser criada.
+      router.replace(dados.trocar_senha ? ROTA_NOVA_SENHA : rotaDoPerfil(barbearia.perfil));
     } catch {
       setMensagemErro('Não foi possível salvar sua sessão. Tente novamente.');
     } finally {

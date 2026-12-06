@@ -23,7 +23,7 @@ async function autenticar(req, res, next) {
 
     const { data: vinculos, error: erroVinculo } = await supabase
       .from('vinculo')
-      .select('estabelecimento_id, perfil, escote_percentual')
+      .select('estabelecimento_id, perfil, escote_percentual, usuario:usuario!vinculo_usuario_id_fkey(trocar_senha)')
       .eq('usuario_id', data.user.id)
       .eq('status', 'ativo');
     if (erroVinculo) throw erroVinculo;
@@ -44,7 +44,17 @@ async function autenticar(req, res, next) {
       perfil: vinculo.perfil,
       estabelecimento_id: vinculo.estabelecimento_id,
       escote_percentual: vinculo.escote_percentual,
+      trocar_senha: Boolean(vinculo.usuario?.trocar_senha),
     };
+
+    // Quem entrou com senha temporária (redefinida pelo dono) só acessa /me
+    // até criar a senha nova em PATCH /me/senha.
+    if (req.usuario.trocar_senha && req.baseUrl !== '/me') {
+      return res.status(403).json({
+        erro: 'trocar_senha_obrigatoria',
+        mensagem: 'Crie uma nova senha para continuar.',
+      });
+    }
     next();
   } catch {
     res.status(500).json({ erro: 'servidor', mensagem: 'Não foi possível validar a sessão. Tente novamente.' });
