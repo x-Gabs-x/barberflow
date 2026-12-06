@@ -107,10 +107,10 @@ test('banco: lista de serviços é filtrada pela barbearia do usuário', async (
 });
 
 test('banco: criar serviço grava na barbearia do usuário', async () => {
-  preparar({ data: { id: 'novo', nome: 'Sobrancelha', preco: 15, ativo: true }, error: null });
+  preparar({ data: [], error: null }, { data: { id: 'novo', nome: 'Sobrancelha', preco: 15, ativo: true }, error: null });
   const criado = await parte5.criarServico(dono, { nome: 'Sobrancelha', preco: 15 });
   assert.equal(criado.id, 'novo');
-  assert.deepEqual(consultas[0].dados, { estabelecimento_id: 'b-minha', nome: 'Sobrancelha', preco: 15, ativo: true });
+  assert.deepEqual(consultas[1].dados,{ estabelecimento_id: 'b-minha', nome: 'Sobrancelha', preco: 15, ativo: true });
 });
 
 test('banco: editar serviço de outra barbearia responde 404', async () => {

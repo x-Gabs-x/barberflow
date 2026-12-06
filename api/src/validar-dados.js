@@ -40,7 +40,14 @@ const preco = z
     'Use no máximo 2 casas decimais'
   );
 
-const formaPagamento = z.enum(['dinheiro', 'pix', 'cartao']);
+// Nome de serviço/produto: sem espaços nas pontas e sem espaços repetidos no meio,
+// para "Corte  Degradê" e "Corte Degradê" contarem como o mesmo nome.
+const nomeCatalogo = texto(80).transform((v) => v.replace(/\s+/g, ' '));
+
+// Produto: o banco exige preço maior que zero.
+const precoProduto = preco.refine((v) => v > 0, 'O preço deve ser maior que zero');
+
+const formaPagamento =z.enum(['dinheiro', 'pix', 'cartao']);
 
 const email = z
   .string()
@@ -116,7 +123,7 @@ const dataHora = z.iso.datetime({
 const nsu = z.string().trim().regex(/^[A-Za-z0-9]{1,30}$/, 'NSU inválido');
 
 module.exports = {
-  z, cpf, texto, telefone, percentual, preco, formaPagamento,
+  z, cpf, texto, telefone, percentual, preco, nomeCatalogo, precoProduto, formaPagamento,
   email, senha, codigo6, aceiteTermos, perfil, perfilEquipe, idBarbearia,
   data, hora, idRota, dataHora, nsu,
   validar, cpfValido,

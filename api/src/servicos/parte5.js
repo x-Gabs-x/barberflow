@@ -149,47 +149,136 @@ async function removerMembro(usuario, id) {
   return { ok: true };
 }
 
-// ---------- Serviços ----------
+// ---------- Catálogo: serviços e produtos ----------
+// Serviços e produtos têm nome, preço e ativo. O nome não se repete na mesma barbearia:
+// a comparação ignora maiúsculas/minúsculas e espaços, como o índice único do banco
+// (lower(btrim(nome))). A API confere antes para dar uma mensagem clara; o índice
+// continua sendo a garantia final caso dois pedidos cheguem ao mesmo tempo.
 
-const formatarServico = (s) => ({ id: s.id, nome: s.nome, preco: Number(s.preco), ativo: s.ativo });
+const chaveNome = (nome) => String(nome).trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
-async function listarServicos(usuario) {
-  if (ehDemo(usuario)) return dados.servicos;
-  const { data, error } = await supabase.from('servico').select('id,nome,preco,ativo')
-    .eq('estabelecimento_id', usuario.estabelecimento_id)
-    .order('nome', { ascending: true });
+const catalogos = {
+  servico: {
+    tabela: 'servico',
+    demo: () => dados.servicos,
+    prefixoDemo: 's',
+    naoEncontrado: 'Serviço não encontrado.',
+    duplicado: (nome) => `Já existe um serviço chamado "${nome}" nesta barbearia.`,
+  },
+  produto: {
+    tabela: 'produto',
+    demo: () => dados.produtos,
+    prefixoDemo: 'p',
+    naoEncontrado: 'Produto não encontrado.',
+    duplicado: (nome) => `Já existe um produto chamado "${nome}" nesta barbearia.`,
+  },
+};
+
+const camposItem = 'id,nome,preco,ativo';
+const formatarItem = (i) => ({ id: i.id, nome: i.nome, preco: Number(i.preco), ativo: i.ativo });
+
+function conferirBancoCatalogo(error, catalogo, nome) {
+  if (error?.code === '23505') throw falha(409, 'nome_duplicado', catalogo.duplicado(nome));
   conferirBanco(error);
-  return data.map(formatarServico);
 }
 
-async function criarServico(usuario, { nome, preco }) {
+async function conferirNomeLivre(catalogo, usuario, nome, ignorarId = null) {
+  let lista;
   if (ehDemo(usuario)) {
-    const novo = { id: `s${dados.servicos.length + 1}`, nome, preco, ativo: true };
-    dados.servicos.push(novo);
+    lista = catalogo.demo();
+  } else {
+    const { data, error } = await supabase.from(catalogo.tabela).select('id,nome')
+      .eq('estabelecimento_id', usuario.estabelecimento_id);
+    conferirBanco(error);
+    lista = data;
+  }
+  const chave = chaveNome(nome);
+  if (lista.some((i) => i.id !== ignorarId && chaveNome(i.nome) === chave)) {
+    throw falha(409, 'nome_duplicado', catalogo.duplicado(nome));
+  }
+}
+
+async function listarItens(tipo, usuario, { apenasAtivos = false } = {}) {
+  const catalogo = catalogos[tipo];
+  if (ehDemo(usuario)) {
+    return catalogo.demo()
+      .filter((i) => !apenasAtivos || i.ativo)
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  }
+  let consulta = supabase.from(catalogo.tabela).select(camposItem)
+    .eq('estabelecimento_id', usuario.estabelecimento_id);
+  if (apenasAtivos) consulta = consulta.eq('ativo', true);
+  const { data, error } = await consulta.order('nome', { ascending: true });
+  conferirBanco(error);
+  return data.map(formatarItem);
+}
+
+async function criarItem(tipo, usuario, { nome, preco }) {
+  const catalogo = catalogos[tipo];
+  await conferirNomeLivre(catalogo, usuario, nome);
+  if (ehDemo(usuario)) {
+    const lista = catalogo.demo();
+    const novo = { id: `${catalogo.prefixoDemo}${Date.now().toString(36)}${lista.length + 1}`, nome, preco, ativo: true };
+    lista.push(novo);
     return novo;
   }
-  const { data, error } = await supabase.from('servico')
+  const { data, error } = await supabase.from(catalogo.tabela)
     .insert({ estabelecimento_id: usuario.estabelecimento_id, nome, preco, ativo: true })
-    .select('id,nome,preco,ativo')
+    .select(camposItem)
     .single();
-  conferirBanco(error);
-  return formatarServico(data);
+  conferirBancoCatalogo(error, catalogo, nome);
+  return formatarItem(data);
 }
 
-async function editarServico(usuario, id, mudancas) {
+async function editarItem(tipo, usuario, id, mudancas) {
+  const catalogo = catalogos[tipo];
   if (ehDemo(usuario)) {
-    const servico = dados.servicos.find((s) => s.id === id);
-    if (!servico) throw falha(404, 'nao_encontrado', 'Serviço não encontrado.');
-    return Object.assign(servico, mudancas);
+    const item = catalogo.demo().find((i) => i.id === id);
+    if (!item) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+    if (mudancas.nome !== undefined) await conferirNomeLivre(catalogo, usuario, mudancas.nome, id);
+    return Object.assign(item, mudancas);
   }
-  const { data, error } = await supabase.from('servico').update(mudancas)
+  if (mudancas.nome !== undefined) await conferirNomeLivre(catalogo, usuario, mudancas.nome, id);
+  const { data, error } = await supabase.from(catalogo.tabela).update(mudancas)
     .eq('id', id)
     .eq('estabelecimento_id', usuario.estabelecimento_id)
-    .select('id,nome,preco,ativo')
+    .select(camposItem)
     .maybeSingle();
+  conferirBancoCatalogo(error, catalogo, mudancas.nome);
+  if (!data) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+  return formatarItem(data);
+}
+
+const listarServicos = (usuario, opcoes) => listarItens('servico', usuario, opcoes);
+const criarServico = (usuario, corpo) => criarItem('servico', usuario, corpo);
+const editarServico = (usuario, id, mudancas) => editarItem('servico', usuario, id, mudancas);
+
+const listarProdutos = (usuario, opcoes) => listarItens('produto', usuario, opcoes);
+const criarProduto = (usuario, corpo) => criarItem('produto', usuario, corpo);
+const editarProduto = (usuario, id, mudancas) => editarItem('produto', usuario, id, mudancas);
+
+// Produto já vendido continua ligado ao atendimento (produto_atendimento.produto_id),
+// então o banco recusa a exclusão. Nesse caso o dono deve desativar o produto.
+async function excluirProduto(usuario, id) {
+  const catalogo = catalogos.produto;
+  if (ehDemo(usuario)) {
+    const lista = catalogo.demo();
+    const posicao = lista.findIndex((p) => p.id === id);
+    if (posicao === -1) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+    lista.splice(posicao, 1);
+    return { ok: true };
+  }
+  const { data, error } = await supabase.from('produto').delete()
+    .eq('id', id)
+    .eq('estabelecimento_id', usuario.estabelecimento_id)
+    .select('id')
+    .maybeSingle();
+  if (error?.code === '23503') {
+    throw falha(409, 'produto_em_uso', 'Este produto já foi vendido em atendimentos. Desative-o em vez de excluir.');
+  }
   conferirBanco(error);
-  if (!data) throw falha(404, 'nao_encontrado', 'Serviço não encontrado.');
-  return formatarServico(data);
+  if (!data) throw falha(404, 'nao_encontrado', catalogo.naoEncontrado);
+  return { ok: true };
 }
 
 // ---------- Barbearia ----------
@@ -261,5 +350,6 @@ module.exports = {
   responder, responderFalha,
   listarEquipe, aprovarPedido, recusarPedido, alterarEscote, removerMembro,
   listarServicos, criarServico, editarServico,
+  listarProdutos, criarProduto, editarProduto, excluirProduto, chaveNome,
   obterBarbearia, editarBarbearia, gerarNovoCodigo,
 };

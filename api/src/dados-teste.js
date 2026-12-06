@@ -27,6 +27,12 @@ const servicos = [
   { id: 's3', nome: 'Corte + barba', preco: 40.0, ativo: true },
 ];
 
+const produtos = [
+  { id: 'p1', nome: 'Pomada modeladora', preco: 35.0, ativo: true },
+  { id: 'p2', nome: 'Óleo para barba', preco: 30.0, ativo: true },
+  { id: 'p3', nome: 'Shampoo anticaspa', preco: 25.0, ativo: false },
+];
+
 const barbearia = {
   id: 'b1',
   nome: '[Nome da barbearia]',
@@ -39,4 +45,4 @@ const barbearia = {
   hora_fechamento: '19:00',
 };
 
-module.exports = { atendimento, equipe, servicos, barbearia };
+module.exports = { atendimento, equipe, servicos, produtos, barbearia };
