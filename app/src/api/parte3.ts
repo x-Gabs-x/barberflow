@@ -12,7 +12,7 @@ export type ProdutoAtendimento = {
   quantidade: number;
   preco_unitario: number;
 };
-export type Pessoa = { id: string; nome_completo: string; cpf?: string; telefone?: string | null };
+export type Pessoa = { id: string; nome_completo: string; cpf?: string | null; telefone?: string | null; anonimizado_em?: string | null };
 export type FormaDetalhada = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'cartao';
 export type PagamentoDetalhado = { forma: FormaDetalhada; valor: number | null; valor_recebido?: number | null; parcelas?: number | null; nsu?: string | null };
 export type Atendimento = {
@@ -50,7 +50,7 @@ export type AgendaDia = {
   atendimentos: Atendimento[];
   demonstracao?: boolean;
 };
-export type Cliente = Pessoa & { cpf: string };
+export type Cliente = Pessoa & { cpf: string | null };
 export type MembroEquipe = { id: string; usuario: Pessoa; perfil: 'dono' | 'parceiro' | 'recepcao'; status: string; escote_percentual: number | null };
 export type EditarAtendimento = {
   cliente_id?: string | null;
@@ -74,6 +74,7 @@ export const parte3Api = {
   produtos: () => api.get<Produto[]>('/produtos'),
   equipe: () => api.get<MembroEquipe[]>('/equipe'),
   buscarCliente: (consulta: string) => api.get<Cliente[]>(`/clientes?q=${encodeURIComponent(consulta)}`),
+  clienteAtivo: (id: string) => api.get<Cliente>(`/clientes/${encodeURIComponent(id)}`),
   cadastrarCliente: (dados: { cpf: string; nome_completo: string; telefone?: string }) => api.post<Cliente>('/clientes', dados),
 };
 export function dinheiro(valor: number) {

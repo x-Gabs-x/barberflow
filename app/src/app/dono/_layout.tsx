@@ -6,6 +6,7 @@ export default function Layout() {
     <NavegacaoOperacional perfil="dono">
       <Tabs.Screen name="agenda" options={{ title: 'Agenda' }} />
       <Tabs.Screen name="fechamento" options={{ title: 'Fechamento' }} />
+      <Tabs.Screen name="clientes" options={{ title: 'Clientes' }} />
       <Tabs.Screen name="equipe" options={{ title: 'Equipe' }} />
       <Tabs.Screen name="servicos" options={{ title: 'Serviços' }} />
       <Tabs.Screen name="produtos" options={{ title: 'Produtos' }} />

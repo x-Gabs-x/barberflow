@@ -19,7 +19,7 @@ const vinculos = {
 const chamadas = [];
 let erroPagina = null;
 const banco = {
-  auth: { async getUser(token) { return vinculos[token] ? { data: { user: { id: token } }, error: null } : { data: {}, error: { message: 'token' } }; } },
+  auth: { async getUser(token) { return vinculos[token] ? { data: { user: { id: token } }, error: null } : { data: {}, error: { status: 401, message: 'token' } }; } },
   from(tabela) {
     const filtros = {}, ordem = [];
     let colunas;

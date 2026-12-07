@@ -1,4 +1,5 @@
 const supabase = require('../supabase');
+const { idSessao, rpcSegura } = require('../servicos/seguranca-sessao');
 
 async function autenticar(req, res, next) {
   try {
@@ -17,13 +18,16 @@ async function autenticar(req, res, next) {
       return res.status(401).json({ erro: 'sem_login', mensagem: 'Faça login para continuar.' });
     }
     const { data, error } = await supabase.auth.getUser(token);
-    if (error || !data.user) {
+    if (error && ![400, 401, 403, 404, 422].includes(error.status)) {
+      return res.status(503).json({ erro: 'auth_indisponivel', mensagem: 'Não foi possível verificar a sessão. Tente novamente.' });
+    }
+    if (error || !data?.user) {
       return res.status(401).json({ erro: 'token_invalido', mensagem: 'Sessão inválida ou expirada.' });
     }
 
     const { data: vinculos, error: erroVinculo } = await supabase
       .from('vinculo')
-      .select('estabelecimento_id, perfil, escote_percentual, usuario:usuario!vinculo_usuario_id_fkey(trocar_senha)')
+      .select('estabelecimento_id, perfil, escote_percentual, usuario:usuario!vinculo_usuario_id_fkey(trocar_senha,sessoes_validas_desde,senha_operacao_id)')
       .eq('usuario_id', data.user.id)
       .eq('status', 'ativo');
     if (erroVinculo) throw erroVinculo;
@@ -39,6 +43,13 @@ async function autenticar(req, res, next) {
       return res.status(403).json({ erro: 'barbearia_invalida', mensagem: 'Você não tem acesso a esta barbearia.' });
     }
 
+    if (vinculo.usuario?.sessoes_validas_desde || vinculo.usuario?.senha_operacao_id) {
+      const sessaoId = idSessao(token);
+      const valida = sessaoId && await rpcSegura(supabase, 'bf_sessao_valida', { p_usuario: data.user.id, p_sessao: sessaoId });
+      if (!valida) return res.status(401).json({ erro: 'sessao_revogada', mensagem: 'Sua sessão foi encerrada. Entre novamente.' });
+    }
+    req.token = token;
+
     req.usuario = {
       id: data.user.id,
       perfil: vinculo.perfil,
@@ -49,7 +60,8 @@ async function autenticar(req, res, next) {
 
     // Quem entrou com senha temporária (redefinida pelo dono) só acessa /me
     // até criar a senha nova em PATCH /me/senha.
-    if (req.usuario.trocar_senha && req.baseUrl !== '/me') {
+    const rotaDeTroca = req.baseUrl === '/me' && ((req.method === 'GET' && req.path === '/') || (req.method === 'PATCH' && req.path === '/senha'));
+    if (req.usuario.trocar_senha && !rotaDeTroca) {
       return res.status(403).json({
         erro: 'trocar_senha_obrigatoria',
         mensagem: 'Crie uma nova senha para continuar.',

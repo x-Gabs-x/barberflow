@@ -3,7 +3,7 @@ import type { Atendimento, Pessoa, ProdutoAtendimento } from './parte3';
 
 export type EscopoRascunho = { ambiente: string; usuario: string; barbearia: string; perfil: string };
 export type CamposRascunho = {
-  cliente?: Pick<Pessoa, 'id' | 'nome_completo'> | null;
+  cliente?: Pick<Pessoa, 'id'> | null;
   servicos?: string[];
   produtos?: ProdutoAtendimento[];
   pagamento?: Atendimento['forma_pagamento'];
@@ -35,7 +35,7 @@ export function corresponde(r: Rascunho, a: Pick<Atendimento, 'id' | 'inicio'>) 
 export function criarRascunho(a: Atendimento, f: FormularioRascunho): Rascunho | null {
   if (a.status !== 'em_andamento') return null;
   const campos: CamposRascunho = {};
-  if ((f.cliente?.id ?? null) !== (a.cliente?.id ?? null)) campos.cliente = f.cliente ? { id: f.cliente.id, nome_completo: f.cliente.nome_completo } : null;
+  if ((f.cliente?.id ?? null) !== (a.cliente?.id ?? null)) campos.cliente = f.cliente ? { id: f.cliente.id } : null;
   if (!igual(ids(f.servicos), ids(a.servicos.map(s => s.id)))) campos.servicos = [...f.servicos];
   if (!igual(produtosChave(f.produtos), produtosChave(a.produtos))) campos.produtos = f.produtos.map(p => ({ produto_id: p.produto_id, nome: p.nome, quantidade: p.quantidade, preco_unitario: p.preco_unitario }));
   if (f.linhasPagamento !== undefined) {
@@ -61,7 +61,7 @@ export function interpretarRascunho(raw: string | null): Rascunho | null {
     const campos: CamposRascunho = {};
     if ('cliente' in c) {
       if (c.cliente === null) campos.cliente = null;
-      else if (objeto(c.cliente) && identificador(c.cliente.id) && texto(c.cliente.nome_completo, 250)) campos.cliente = { id: c.cliente.id, nome_completo: c.cliente.nome_completo };
+      else if (objeto(c.cliente) && identificador(c.cliente.id)) campos.cliente = { id: c.cliente.id };
       else return null;
     }
     if ('servicos' in c) {
@@ -113,7 +113,13 @@ export function criarRepositorio(armazenamento: ArmazenamentoRascunho) {
     return p;
   }
   return {
-    ler: (e: EscopoRascunho) => enfileirar(e, async k => interpretarRascunho(await armazenamento.ler(k))),
+    ler: (e: EscopoRascunho) => enfileirar(e, async k => {
+      const raw = await armazenamento.ler(k);
+      const r = interpretarRascunho(raw);
+      // Migra rascunhos antigos: nunca conserva a cópia do nome do cliente.
+      if (r && raw !== JSON.stringify(r)) await armazenamento.escrever(k, JSON.stringify(r));
+      return r;
+    }),
     salvar: (e: EscopoRascunho, r: Rascunho) => enfileirar(e, async k => {
       const valor = JSON.stringify(r);
       if (!interpretarRascunho(valor)) throw new Error('Rascunho inválido.');

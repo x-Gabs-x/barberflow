@@ -1,7 +1,8 @@
+import { aoAnonimizarCliente } from '../api/clientes';
 import { ReactNode, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
-import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
+import { Href, Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NotificacaoAtendimento, notificacoesApi } from '../api/notificacoes';
@@ -15,6 +16,7 @@ const DURACAO_NOTIFICACAO = 5 * 60 * 1000;
 const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
   agenda: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
   fechamento: { ios: 'banknote', android: 'point_of_sale', web: 'point_of_sale' },
+  clientes: { ios: 'person.crop.circle', android: 'person', web: 'person' },
   equipe: { ios: 'person.2', android: 'groups', web: 'groups' },
   servicos: { ios: 'scissors', android: 'content_cut', web: 'content_cut' },
   configuracoes: { ios: 'gearshape', android: 'settings', web: 'settings' },
@@ -23,6 +25,7 @@ const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
 const ROTULOS_ABAS: Partial<Record<string, string>> = {
   agenda: 'Agenda',
   fechamento: 'Fechamento',
+  clientes: 'Clientes',
   equipe: 'Equipe',
   servicos: 'Serviços',
   configuracoes: 'Configurações',
@@ -41,6 +44,7 @@ function dataHoraNotificacao(data: string) {
 export default function NavegacaoOperacional({ perfil, children }: { perfil: Perfil; children: ReactNode }) {
   const sessao = useSessao();
   if (sessao.situacao !== 'autenticada' || !sessao.perfil) return <Redirect href="/acesso/login" />;
+  if (sessao.trocarSenha) return <Redirect href={'/acesso/nova-senha' as Href} />;
   if (sessao.perfil !== perfil) return <Redirect href={rotaDoPerfil(sessao.perfil)} />;
   return <NavegacaoAutenticada perfil={perfil}>{children}</NavegacaoAutenticada>;
 }
@@ -54,6 +58,8 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const layoutWeb = Platform.OS === 'web' && width >= 900;
   const tamanhoRotuloAba = width < 400 ? 9 : 12;
   const alturaAbas = 64 + bottom + Math.ceil(16 * Math.max(0, fontScale - 1));
+  const [revisaoClientes, setRevisaoClientes] = useState(0);
+  useEffect(() => aoAnonimizarCliente(() => { setNotificacoes([]); setRevisaoClientes(v => v + 1); }), []);
   const [notificacoes, setNotificacoes] = useState<NotificacaoAtendimento[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
   const [pedidosEquipe, setPedidosEquipe] = useState<MembroEquipe[] | null>(null);
@@ -97,7 +103,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
       ativo = false;
       clearInterval(intervalo);
     };
-  }, [sinoAberto, pathname, perfil]);
+  }, [sinoAberto, pathname, perfil, revisaoClientes]);
 
   useEffect(() => {
     const proximaExpiracao = notificacoes
@@ -139,6 +145,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
     dono: [
       { titulo: 'Agenda', rota: '/dono/agenda' },
       { titulo: 'Fechamento', rota: '/dono/fechamento' },
+      { titulo: 'Clientes', rota: '/dono/clientes' },
       { titulo: 'Equipe', rota: '/dono/equipe' },
       { titulo: 'Serviços', rota: '/dono/servicos' },
       { titulo: 'Configurações', rota: '/dono/configuracoes' },

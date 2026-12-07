@@ -1,5 +1,7 @@
+import { useSessao } from '../context/SessaoContext';
+import { destinoSessao } from '../api/sessao-modelo';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Href, Redirect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useState } from 'react';
@@ -28,6 +30,7 @@ type TopicoInformativo = keyof typeof conteudoInformativo;
 
 export default function TelaInicial() {
   const router = useRouter();
+  const sessao = useSessao();
   const { width, height } = useWindowDimensions();
   const telaLarga = width >= 820;
   const [topicoAberto, setTopicoAberto] = useState<TopicoInformativo | null>(null);
@@ -36,6 +39,8 @@ export default function TelaInicial() {
   const larguraTitulo = Math.max(220, width - 88);
   const tamanhoTitulo = telaLarga ? 66 : Math.min(46, larguraTitulo * 0.105);
   const conteudoModal = topicoAberto ? conteudoInformativo[topicoAberto] : null;
+
+  if (sessao.situacao === 'autenticada') return <Redirect href={destinoSessao(sessao) as Href} />;
 
   return (
     <View style={[estilos.tela, telaLarga ? estilos.ladoALado : estilos.empilhada]}>

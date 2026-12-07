@@ -16,8 +16,18 @@ type Sessao = {
 
 const sessao: Sessao = { token: null, perfilDeTeste: null, barbearia: null };
 let aoInvalidarSessao: (() => void) | null = null;
+let aoExigirTroca: (() => void) | null = null;
+let versaoSessao = 0;
+
+export function capturarSessaoAtual() {
+  const versao = versaoSessao;
+  return () => versao === versaoSessao;
+}
+
+export function registrarTrocaObrigatoria(acao: (() => void) | null) { aoExigirTroca = acao; }
 
 export function definirSessao(novos: Partial<Sessao>) {
+  ++versaoSessao;
   Object.assign(sessao, novos);
 }
 
@@ -52,6 +62,7 @@ export function errosPorCampo(erro: unknown): Record<string, string> {
 async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
   const cabecalhos: Record<string, string> = { 'Content-Type': 'application/json' };
   const tokenEnviado = sessao.token;
+  const vigente = capturarSessaoAtual();
   if (tokenEnviado) cabecalhos.Authorization = `Bearer ${tokenEnviado}`;
   if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
   if (sessao.barbearia) cabecalhos['x-barbearia'] = sessao.barbearia;
@@ -63,9 +74,10 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
   });
 
   const dados = await resposta.json().catch(() => null);
+  if (tokenEnviado && vigente() && resposta.status === 403 && dados?.erro === 'trocar_senha_obrigatoria') aoExigirTroca?.();
 
   if (!resposta.ok) {
-    if (tokenEnviado && tokenEnviado === sessao.token &&
+    if (tokenEnviado && vigente() &&
       (resposta.status === 401 || (resposta.status === 403 && ['sem_vinculo', 'barbearia_invalida'].includes(dados?.erro)))) {
       aoInvalidarSessao?.();
     }
@@ -90,6 +102,7 @@ export async function enviarComprovante(id: string, arquivo: Blob, mime: string,
   const cabecalhos: Record<string, string> = { 'Content-Type': mime };
   if (revisao) cabecalhos['x-atendimento-revisao'] = revisao;
   const tokenEnviado = sessao.token;
+  const vigente = capturarSessaoAtual();
   if (tokenEnviado) cabecalhos.Authorization = `Bearer ${tokenEnviado}`;
   if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
   if (sessao.barbearia) cabecalhos['x-barbearia'] = sessao.barbearia;
@@ -97,7 +110,8 @@ export async function enviarComprovante(id: string, arquivo: Blob, mime: string,
     method: 'POST', headers: cabecalhos, body: arquivo,
   });
   const dados = await resposta.json().catch(() => null);
-  if (tokenEnviado && tokenEnviado === sessao.token &&
+  if (tokenEnviado && vigente() && resposta.status === 403 && dados?.erro === 'trocar_senha_obrigatoria') aoExigirTroca?.();
+  if (tokenEnviado && vigente() &&
     (resposta.status === 401 || (resposta.status === 403 && ['sem_vinculo', 'barbearia_invalida'].includes(dados?.erro)))) {
     aoInvalidarSessao?.();
   }

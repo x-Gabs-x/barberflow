@@ -1,11 +1,15 @@
 const express = require('express');
-const { z, cpf, texto, telefone, validar } = require('../validar-dados');
+const { z, cpf, texto, telefone, idRota, validar } = require('../validar-dados');
+const { exigirPerfil } = require('../middlewares/autenticar');
+const { anonimizarCliente } = require('../servicos/anonimizar-cliente');
 const supabase = require('../supabase');
 const parte3 = require('../servicos/parte3');
 const demo = require('../servicos/demo-parte3');
 const router = express.Router();
 const consulta = z.object({ cpf: cpf.optional(), q: z.string().trim().min(1).max(120).optional() }).strict();
 const novoCliente = z.object({ cpf, nome_completo: texto(), telefone: telefone.optional() }).strict();
+const parametro = z.object({ id: idRota });
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 router.get('/', validar(consulta, 'query'), async (req, res) => {
   try {
@@ -16,11 +20,13 @@ router.get('/', validar(consulta, 'query'), async (req, res) => {
       const buscaNome = q.replace(/[\\%_]/g, '\\$&');
       const consultas = [
         supabase.from('cliente').select('id,cpf,nome_completo,telefone')
+          .is('anonimizado_em', null)
           .eq('estabelecimento_id', req.usuario.estabelecimento_id)
           .ilike('nome_completo', `%${buscaNome}%`).order('nome_completo').limit(50),
       ];
       if (digitos.length && digitos.length <= 11) {
         consultas.push(supabase.from('cliente').select('id,cpf,nome_completo,telefone')
+          .is('anonimizado_em', null)
           .eq('estabelecimento_id', req.usuario.estabelecimento_id)
           .ilike('cpf', `%${digitos}%`).order('nome_completo').limit(50));
       }
@@ -31,12 +37,29 @@ router.get('/', validar(consulta, 'query'), async (req, res) => {
       return res.json([...unicos.values()].sort((a, b) => a.nome_completo.localeCompare(b.nome_completo, 'pt-BR')).slice(0, 50));
     }
     let busca = supabase.from('cliente').select('id,cpf,nome_completo,telefone')
+      .is('anonimizado_em', null)
       .eq('estabelecimento_id', req.usuario.estabelecimento_id).order('nome_completo').limit(50);
     if (filtro) busca = busca.eq('cpf', filtro);
     const { data, error } = await busca;
     parte3.conferirBanco(error);
     return res.json(data);
   } catch (erro) { return parte3.responderFalha(res, erro); }
+});
+router.get('/:id', validar(parametro, 'params'), async (req, res) => {
+  try {
+    if (demo.ativo(req)) return res.json(demo.obterClienteAtivo(req.params.id));
+    const { data, error } = await supabase.from('cliente').select('id,cpf,nome_completo,telefone')
+      .eq('id', req.params.id).eq('estabelecimento_id', req.usuario.estabelecimento_id).is('anonimizado_em', null).maybeSingle();
+    parte3.conferirBanco(error);
+    if (!data) throw parte3.falha(404, 'cliente_nao_encontrado', 'Cliente indisponível para seleção.');
+    res.json(data);
+  } catch (erro) { parte3.responderFalha(res, erro); }
+});
+router.delete('/:id', exigirPerfil('dono'), validar(parametro, 'params'), async (req, res) => {
+  try {
+    if (demo.ativo(req)) return res.json(demo.anonimizarCliente(req.params.id));
+    res.json(await anonimizarCliente(supabase, req.usuario, req.params.id));
+  } catch (erro) { parte3.responderFalha(res, erro); }
 });
 router.post('/', validar(novoCliente), async (req, res) => {
   try {

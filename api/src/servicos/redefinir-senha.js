@@ -2,6 +2,7 @@ const { randomInt } = require('node:crypto');
 const supabase = require('../supabase');
 const { falha, ehDemo, buscarVinculo } = require('./parte5');
 const { situacaoSenhaTemporaria } = require('./senha-temporaria');
+const { bloquearSenha, liberarSenha } = require('./seguranca-sessao');
 
 // Redefinir senha pelo dono.
 //
@@ -54,6 +55,10 @@ async function redefinirSenhaMembro(dono, vinculoId, { agora = new Date() } = {}
 
   if (ehDemo(dono)) return { ...resposta, demonstracao: true };
 
+  let operacao;
+  try { operacao = await bloquearSenha(supabase, membro.usuario.id); }
+  catch (erro) { throw falha(erro.status || 503, erro.codigo || 'seguranca_indisponivel', erro.message); }
+  try {
   // 1) Troca a senha no Supabase Auth. Se falhar, nada mudou e o dono pode tentar de novo.
   const auth = await supabase.auth.admin.updateUserById(membro.usuario.id, { password: senhaTemporaria });
   if (auth.error) {
@@ -81,6 +86,10 @@ async function redefinirSenhaMembro(dono, vinculoId, { agora = new Date() } = {}
   if (historico.error) console.error('Redefinir senha / historico_senha:', historico.error.code);
 
   return resposta;
+  } finally {
+    try { await liberarSenha(supabase, membro.usuario.id, operacao); }
+    catch { throw falha(503, 'seguranca_indisponivel', 'A redefinição requer recuperação administrativa. Não entregue a senha antes de concluir a operação.'); }
+  }
 }
 
 // Para a rota PATCH /me/senha (tela "Criar nova senha"): depois de trocar a senha no Auth,

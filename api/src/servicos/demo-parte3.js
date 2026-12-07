@@ -73,7 +73,7 @@ function salvar(req, id, body, encerrar = false) {
   if (body.inicio != null) conferirHorario(body.inicio);
   if (body.cliente_id !== undefined) {
     const cliente = body.cliente_id === null ? null : clientes.find((c) => c.id === body.cliente_id);
-    if (body.cliente_id !== null && !cliente) throw falha(400, 'cliente_invalido', 'Cliente não encontrado.');
+    if (body.cliente_id !== null && (!cliente || (cliente.anonimizado_em && a.cliente?.id !== cliente.id))) throw falha(400, 'cliente_invalido', 'Cliente não encontrado.');
     a.cliente = cliente ? clonar(cliente) : null;
   }
   if (body.servicos !== undefined) {
@@ -161,9 +161,21 @@ function comprovante(req, id, bytes, revisao) {
 function listarClientes(consulta) {
   const termo = String(consulta || '').trim().toLocaleLowerCase('pt-BR');
   const digitos = termo.replace(/\D/g, '');
-  return clonar(clientes.filter((c) => !termo
-    || (digitos.length > 0 && c.cpf.includes(digitos))
-    || c.nome_completo.toLocaleLowerCase('pt-BR').includes(termo)));
+  return clonar(clientes.filter((c) => !c.anonimizado_em && (!termo
+    || (digitos.length > 0 && c.cpf?.includes(digitos))
+    || c.nome_completo.toLocaleLowerCase('pt-BR').includes(termo))));
+}
+function obterClienteAtivo(id) {
+  const cliente = clientes.find(c => c.id === id && !c.anonimizado_em);
+  if (!cliente) throw falha(404, 'cliente_nao_encontrado', 'Cliente indisponível para seleção.');
+  return clonar(cliente);
+}
+function anonimizarCliente(id) {
+  const c = clientes.find(c => c.id === id);
+  if (!c) throw falha(404, 'cliente_nao_encontrado', 'Cliente não encontrado.');
+  Object.assign(c, { nome_completo: 'Cliente removido', cpf: null, telefone: null, anonimizado_em: c.anonimizado_em || new Date().toISOString() });
+  for (const a of atendimentos) if (a.cliente?.id === id) a.cliente = clonar(c);
+  return clonar(c);
 }
 function cadastrarCliente(dados) {
   if (clientes.some((c) => c.cpf === dados.cpf)) throw falha(409, 'cliente_existente', 'Este CPF já está cadastrado.');
@@ -221,4 +233,4 @@ function definirStatus(id, status) {
   a.revisao = crypto.randomUUID();
   return clonar(a);
 }
-module.exports = { recepcaoEditar, ativo, listar, definirStatus, emAndamento: (req) => clonar(atendimentos.find((a) => a.status === 'em_andamento' && (!req || a.barbeiro.id === identificador(req))) || null), iniciar, salvar, obter: (req, id) => clonar(obter(id, req)), comprovante, listarClientes, cadastrarCliente };
+module.exports = { recepcaoEditar, ativo, listar, definirStatus, emAndamento: (req) => clonar(atendimentos.find((a) => a.status === 'em_andamento' && (!req || a.barbeiro.id === identificador(req))) || null), iniciar, salvar, obter: (req, id) => clonar(obter(id, req)), comprovante, listarClientes, cadastrarCliente, obterClienteAtivo, anonimizarCliente };

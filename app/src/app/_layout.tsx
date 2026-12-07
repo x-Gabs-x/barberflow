@@ -9,10 +9,10 @@ export default function RootLayout() {
 }
 
 function Navegador() {
-  const { situacao, tentarNovamente } = useSessao();
+  const { situacao, tentarNovamente, trocarSenha, mensagem } = useSessao();
   if (situacao === 'carregando' || situacao === 'erro') {
     return <View style={estilos.carregamento}>
-      <Text style={estilos.texto}>{situacao === 'carregando' ? 'Verificando sessão…' : 'Não foi possível verificar a sessão.'}</Text>
+      <Text style={estilos.texto}>{situacao === 'carregando' ? 'Verificando sessão…' : (mensagem || 'Não foi possível verificar a sessão.')}</Text>
       {situacao === 'erro' ? <Pressable accessibilityRole="button" onPress={tentarNovamente} style={estilos.botao}>
         <Text style={estilos.botaoTexto}>Tentar novamente</Text>
       </Pressable> : null}
@@ -20,6 +20,18 @@ function Navegador() {
   }
   return (
     <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={situacao === 'autenticada' && trocarSenha}>
+        <Stack.Screen name="acesso/nova-senha" />
+      </Stack.Protected>
+      <Stack.Protected guard={!trocarSenha}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="dono" />
+      <Stack.Screen name="parceiro" />
+      <Stack.Screen name="recepcao" />
+      <Stack.Screen name="atendimento-dono" />
+      <Stack.Screen name="explore" />
+      <Stack.Screen name="termos" />
+      <Stack.Screen name="privacidade" />
       <Stack.Screen
         name="acesso/login"
         options={Platform.OS === 'web' ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
@@ -28,6 +40,7 @@ function Navegador() {
         name="acesso/cadastro"
         options={Platform.OS === 'web' ? { presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } } : {}}
       />
+      </Stack.Protected>
     </Stack>
   );
 }

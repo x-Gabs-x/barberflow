@@ -28,7 +28,7 @@ function mensagemDoErro(erro: unknown) {
 
 export default function TelaLogin() {
   const router = useRouter();
-  const { entrar: guardarSessao, sair, situacao, perfil } = useSessao();
+  const { entrar: guardarSessao, sair, situacao, perfil, trocarSenha } = useSessao();
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -66,7 +66,7 @@ export default function TelaLogin() {
   async function selecionarBarbearia(dados: RespostaLogin, barbearia: Barbearia) {
     try {
       setCarregando(true);
-      await guardarSessao(dados.token, barbearia.id, barbearia.perfil);
+      await guardarSessao(dados.token, barbearia.id, barbearia.perfil, dados.trocar_senha === true);
       // Com senha temporária a API só libera /me até a senha nova ser criada.
       router.replace(dados.trocar_senha ? ROTA_NOVA_SENHA : rotaDoPerfil(barbearia.perfil));
     } catch {
@@ -76,7 +76,7 @@ export default function TelaLogin() {
     }
   }
 
-  if (situacao === 'autenticada' && perfil) return <Redirect href={rotaDoPerfil(perfil)} />;
+  if (situacao === 'autenticada' && perfil) return <Redirect href={trocarSenha ? ROTA_NOVA_SENHA : rotaDoPerfil(perfil)} />;
 
   return (
     <KeyboardAvoidingView style={estilos.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

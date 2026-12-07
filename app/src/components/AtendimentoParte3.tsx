@@ -241,7 +241,14 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       }
       preencher(atual);
       const c = recuperacao.campos;
-      if (c.cliente !== undefined) setCliente(c.cliente);
+      if (c.cliente !== undefined) {
+        const clienteAtual = c.cliente ? await parte3Api.clienteAtivo(c.cliente.id).catch((e: unknown) => {
+          if (e instanceof ErroApi && e.status === 404) return null;
+          throw e;
+        }) : null;
+        if (versaoTela.current !== versao || !escopoLocal.vigente()) return;
+        setCliente(clienteAtual);
+      }
       let itensAusentes = false;
       if (c.servicos !== undefined) {
         const validos = c.servicos.filter(id => servicos.some(s => s.id === id && s.ativo) || atual.servicos.some(s => s.id === id));

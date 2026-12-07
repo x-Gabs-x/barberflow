@@ -3,7 +3,7 @@ const supabase = require('../supabase');
 
 const FUSO_PADRAO = 'America/Sao_Paulo';
 const OFFSET_PADRAO = '-03:00';
-const campos = 'id,revisao,estabelecimento_id,barbeiro_id,cliente_id,inicio,fim,observacoes,forma_pagamento,pagamentos,nsu,escote_percentual,valor_servicos,valor_produtos,valor_total,valor_recebido,troco,valor_barbeiro,valor_barbearia,status,justificativa_rejeicao,barbeiro:usuario!atendimento_barbeiro_id_fkey(id,nome_completo),cliente:cliente!atendimento_cliente_id_fkey(id,nome_completo,cpf),servicos:servico_atendimento(id,servico_id,nome,preco),produtos:produto_atendimento(produto_id,nome,quantidade,preco_unitario),comprovantes:comprovante(id,caminho,criado_em,ativo)';
+const campos = 'id,revisao,estabelecimento_id,barbeiro_id,cliente_id,inicio,fim,observacoes,forma_pagamento,pagamentos,nsu,escote_percentual,valor_servicos,valor_produtos,valor_total,valor_recebido,troco,valor_barbeiro,valor_barbearia,status,justificativa_rejeicao,barbeiro:usuario!atendimento_barbeiro_id_fkey(id,nome_completo),cliente:cliente!atendimento_cliente_id_fkey(id,nome_completo,cpf,anonimizado_em),servicos:servico_atendimento(id,servico_id,nome,preco),produtos:produto_atendimento(produto_id,nome,quantidade,preco_unitario),comprovantes:comprovante(id,caminho,criado_em,ativo)';
 
 class FalhaParte3 extends Error {
   constructor(status, codigo, mensagem) {
@@ -113,7 +113,9 @@ async function serializar(registro) {
     id: registro.id,
     revisao: registro.revisao,
     barbeiro: registro.barbeiro || { id: registro.barbeiro_id, nome_completo: 'Barbeiro' },
-    cliente: registro.cliente || null,
+    cliente: registro.cliente?.anonimizado_em
+      ? { id: registro.cliente.id, nome_completo: 'Cliente removido', cpf: null, telefone: null, anonimizado_em: registro.cliente.anonimizado_em }
+      : registro.cliente || null,
     inicio: registro.inicio,
     fim: registro.fim,
     servicos: (registro.servicos || []).map((s) => ({ id: s.servico_id, nome: s.nome, preco: Number(s.preco) })),

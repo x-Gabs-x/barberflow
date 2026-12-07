@@ -11,6 +11,7 @@ const moduloSupabase = require.resolve('../src/supabase');
 require.cache[moduloSupabase] = {
   id: moduloSupabase, filename: moduloSupabase, loaded: true,
   exports: {
+    async rpc() { return { data: null, error: null }; },
     auth: {
       admin: {
         async updateUserById(id, atributos) { chamadasAuth.push({ id, atributos }); return respostaAuth; },
@@ -164,7 +165,7 @@ async function passarPeloMiddleware(baseUrl, trocarSenha) {
     status(codigo) { this.statusCode = codigo; return this; },
     json(corpo) { this.body = corpo; return this; },
   };
-  const req = { headers: { authorization: 'Bearer token' }, baseUrl };
+  const req = { headers: { authorization: 'Bearer token' }, baseUrl, method: 'GET', path: '/' };
   let liberado = false;
   await autenticar(req, res, () => { liberado = true; });
   return { liberado, res, req };
@@ -225,5 +226,6 @@ test('login com senha temporária expirada é recusado', async () => {
   const res = await loginCom({ id: 'u-parceiro', nome_completo: 'Rafael', email: 'r@x.com', trocar_senha: true, senha_temporaria_expira_em: passado });
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.erro, 'senha_temporaria_expirada');
+  assert.equal(res.body.mensagem, 'Senha temporária expirada, peça uma nova ao dono');
   assert.equal(res.body.token, undefined);
 });

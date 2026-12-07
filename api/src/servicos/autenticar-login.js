@@ -1,5 +1,6 @@
 const { criarClienteAuthIsolado } = require('../supabase-auth');
 const { situacaoSenhaTemporaria } = require('./senha-temporaria');
+const { MENSAGEM_EXPIRADA } = require('./seguranca-sessao');
 
 function respostaErro(res, status, erro, mensagem) {
   return res.status(status).json({ erro, mensagem });
@@ -53,7 +54,7 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
       const senhaTemporaria = situacaoSenhaTemporaria(usuario);
       if (senhaTemporaria === 'expirada') {
         return respostaErro(res, 401, 'senha_temporaria_expirada',
-          'Sua senha temporária expirou. Peça ao dono da barbearia para redefinir de novo.');
+          MENSAGEM_EXPIRADA);
       }
 
       const { data: vinculos, error: erroVinculo } = await supabaseAdmin
