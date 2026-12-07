@@ -1,6 +1,7 @@
 import { ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { SymbolView } from 'expo-symbols';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
 import Card from '../../components/Card';
@@ -8,6 +9,7 @@ import SeloStatus from '../../components/SeloStatus';
 import { api, ErroApi } from '../../api/cliente';
 import { AlteracaoEscote, equipeApi, ESCOTE_PADRAO, Membro, SenhaRedefinida } from '../../api/equipe';
 import { cores } from '../../theme';
+import { mascararCodigoEquipe } from '../../utils/formatacao';
 
 type Aviso = { texto: string; erro: boolean } | null;
 type HistoricoEscote = { vinculo_id: string; nome: string; percentual_anterior: number | null; percentual_novo: number | null };
@@ -83,6 +85,7 @@ export default function Equipe() {
   const [salvandoEscote, setSalvandoEscote] = useState(false);
   const [conviteAberto, setConviteAberto] = useState(false);
   const [codigoConvite, setCodigoConvite] = useState('');
+  const [codigoConviteVisivel, setCodigoConviteVisivel] = useState(false);
   const [historicoEscote, setHistoricoEscote] = useState<HistoricoEscote[]>([]);
   const [confirmarSenha, setConfirmarSenha] = useState<string | null>(null);
   const [senhaGerada, setSenhaGerada] = useState<SenhaRedefinida | null>(null);
@@ -246,7 +249,7 @@ export default function Equipe() {
       <ScrollView ref={rolagem} style={estilos.telaWeb} contentContainerStyle={estilos.paginaWeb}>
         <View style={estilos.cabecalhoWeb}>
           <View style={{ flex: 1, gap: 5 }}>
-            <Text style={estilos.marcaWeb}>EQUIPE  /  GESTÃO</Text>
+            <Text style={estilos.marcaWeb}>Gestão da equipe</Text>
             <Text style={estilos.tituloWeb}>Equipe</Text>
             <Text style={estilos.subtituloWeb}>O escote é a porcentagem de cada serviço que fica com o barbeiro.</Text>
           </View>
@@ -261,7 +264,12 @@ export default function Equipe() {
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={estilos.tituloConvite}>Convide um barbeiro para a equipe</Text>
               <Text style={estilos.suave}>Envie este código. A pessoa deve escolher “Entrar na equipe” no cadastro.</Text>
-              <Text selectable style={estilos.codigoConvite}>{codigoConvite || 'Carregando código…'}</Text>
+              <View style={estilos.linhaCodigoConvite}>
+                <Text selectable style={estilos.codigoConvite}>{codigoConvite ? codigoConviteVisivel ? codigoConvite : mascararCodigoEquipe(codigoConvite) : 'Carregando código…'}</Text>
+                {codigoConvite ? <Pressable accessibilityRole="button" accessibilityLabel={codigoConviteVisivel ? 'Ocultar código da equipe' : 'Mostrar código da equipe'} onPress={() => setCodigoConviteVisivel((visivel) => !visivel)} style={estilos.botaoOlhoConvite}>
+                  <SymbolView name={codigoConviteVisivel ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' } : { ios: 'eye', android: 'visibility', web: 'visibility' }} size={20} tintColor={cores.acento} aria-hidden />
+                </Pressable> : null}
+              </View>
             </View>
             {codigoConvite ? <Pressable accessibilityRole="button" onPress={() => { void copiarConvite(); }} style={estilos.botaoCopiar}><Text style={estilos.botaoCopiarTexto}>Copiar código</Text></Pressable> : null}
           </View>
@@ -460,7 +468,7 @@ const estilos = StyleSheet.create({
   telaWeb: { flex: 1, backgroundColor: cores.fundo },
   paginaWeb: { width: '100%', maxWidth: 1160, alignSelf: 'center', padding: 28, paddingBottom: 56, gap: 18 },
   cabecalhoWeb: { flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 2 },
-  marcaWeb: { color: cores.acento, fontSize: 11, fontWeight: '800', letterSpacing: 1.7 },
+  marcaWeb: { color: cores.acento, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   tituloWeb: { color: cores.marinho, fontSize: 32, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.2 },
   subtituloWeb: { color: cores.textoSuave, fontSize: 14 },
   botaoNovoWeb: { minHeight: 44, paddingHorizontal: 18, justifyContent: 'center', borderRadius: 12, backgroundColor: cores.acento },
@@ -470,7 +478,9 @@ const estilos = StyleSheet.create({
   avisoWebErro: { backgroundColor: cores.erroFundo, color: cores.erro },
   conviteWeb: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: '#D7E2F1', backgroundColor: '#F4F7FC' },
   tituloConvite: { color: cores.marinho, fontSize: 15, fontWeight: '700' },
-  codigoConvite: { color: cores.acento, fontSize: 18, fontWeight: '800', letterSpacing: 1.3, marginTop: 4 },
+  linhaCodigoConvite: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  codigoConvite: { flex: 1, color: cores.acento, fontSize: 18, fontWeight: '800', letterSpacing: 1.3, marginTop: 4 },
+  botaoOlhoConvite: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   botaoCopiar: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 10, backgroundColor: cores.branco, borderWidth: 1, borderColor: cores.borda },
   botaoCopiarTexto: { color: cores.marinho, fontSize: 13, fontWeight: '700' },
   gradeWeb: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 18 },

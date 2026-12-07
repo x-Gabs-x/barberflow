@@ -15,21 +15,9 @@ import PagamentoEditor from './PagamentoEditor';
 import { rascunhos } from '../api/armazenamentoRascunho';
 import { criarRascunho, corresponde, pertenceAoEscopo, type Rascunho } from '../api/rascunho-atendimento';
 import { Atendimento, Cliente, Pessoa, EditarAtendimento, Perfil, Produto, ProdutoAtendimento, Servico, diaDoAtendimento, dinheiro, horaLocal, mensagemErro, parte3Api, statusNome } from '../api/parte3';
+import { digitos, formatarCpf, formatarTelefone } from '../utils/formatacao';
 
 type Arquivo = { nome: string; tamanho: number; tipo: string; arquivo: Blob };
-function formatarCpf(texto: string) {
-  return texto.replace(/\D/g, '').slice(0, 11)
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d)/, '$1.$2')
-    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
-}
-
-function formatarTelefone(texto: string) {
-  const numero = texto.replace(/\D/g, '').slice(0, 11);
-  if (numero.length <= 2) return numero ? `(${numero}` : '';
-  if (numero.length <= 10) return numero.replace(/^(\d{2})(\d{0,4})(\d{0,4})$/, (_, ddd, inicio, fim) => `(${ddd}) ${inicio}${fim ? `-${fim}` : ''}`);
-  return numero.replace(/^(\d{2})(\d{0,5})(\d{0,4})$/, (_, ddd, inicio, fim) => `(${ddd}) ${inicio}${fim ? `-${fim}` : ''}`);
-}
 
 export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -673,16 +661,18 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
                   <Campo
                     rotulo="CPF"
                     valor={formatarCpf(cpfNovo)}
-                    onChangeText={(texto) => setCpfNovo(texto.replace(/\D/g, '').slice(0, 11))}
+                    onChangeText={(texto) => setCpfNovo(digitos(texto).slice(0, 11))}
                     placeholder="000.000.000-00"
                     keyboardType="numeric"
+                    maxLength={14}
                   />
                   <Campo
                     rotulo="Telefone (opcional)"
                     valor={formatarTelefone(telefoneNovo)}
-                    onChangeText={(texto) => setTelefoneNovo(texto.replace(/\D/g, '').slice(0, 11))}
+                    onChangeText={(texto) => setTelefoneNovo(digitos(texto).slice(0, 11))}
                     placeholder="(83) 99999-9999"
                     keyboardType="phone-pad"
+                    maxLength={15}
                   />
                   <Botao titulo="Cadastrar cliente e vincular ao atendimento" onPress={cadastrarCliente} desabilitado={salvando} />
                 </View> : null}

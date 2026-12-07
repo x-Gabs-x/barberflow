@@ -128,7 +128,7 @@ export default function AgendaParte3({ perfil }: Props) {
       <View style={estilos.topo} onLayout={({ nativeEvent }) => setAlturaTopo(nativeEvent.layout.height)}>
         <View style={estilos.cabecalho}>
           <View style={{ flex: 1, gap: 5 }}>
-            <Text style={estilos.marca}>BARBERFLOW  /  OPERAÇÃO</Text>
+        <Text style={estilos.marca}>Agenda da barbearia</Text>
             <Text style={estilos.titulo}>{perfil === 'dono' ? 'Agenda da barbearia' : 'Minha agenda'}</Text>
             <Text style={estilos.subtitulo}>Acompanhe os atendimentos e organize o dia.</Text>
           </View>
@@ -236,8 +236,8 @@ const estilos = StyleSheet.create({
   lista: { flexGrow: 0, marginHorizontal: -6 },
   itensLista: { gap: 18, paddingHorizontal: 6, paddingVertical: 4 },
   cabecalho: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, paddingVertical: 8 },
-  marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
-  titulo: { fontSize: 27, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
+  marca: { color: cores.cobalto, letterSpacing: 0.2, fontSize: 12, fontWeight: '700' },
+  titulo: { fontSize: 27, fontWeight: '800', color: cores.marinho },
   subtitulo: { fontSize: 14, color: cores.textoSuave },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, justifyContent: 'space-between' },
   linhaCentral: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 26 },

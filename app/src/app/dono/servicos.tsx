@@ -103,7 +103,7 @@ export default function Servicos() {
       <View style={estilos.paginaWeb}>
       <View style={estilos.cabecalhoWeb}>
         <View style={{ gap: 4 }}>
-          <Text style={estilos.marcaWeb}>CATÁLOGO  /  GESTÃO</Text>
+          <Text style={estilos.marcaWeb}>Catálogo de serviços</Text>
           <Text style={estilos.tituloWeb}>Serviços</Text>
           <Text style={estilos.subtituloWeb}>Organize os serviços e mantenha os preços atualizados.</Text>
         </View>
@@ -193,7 +193,7 @@ const estilos = StyleSheet.create({
   telaWeb: { flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: cores.fundo },
   paginaWeb: { flex: 1, minHeight: 0, width: '100%', maxWidth: 1420, alignSelf: 'center', paddingHorizontal: 36, paddingVertical: 30, gap: 22 },
   cabecalhoWeb: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18 },
-  marcaWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
+  marcaWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   tituloWeb: { color: cores.marinho, fontSize: 32, lineHeight: 38, fontWeight: '800' },
   subtituloWeb: { color: cores.textoSuave, fontSize: 15 },
   resumoWeb: { minWidth: 150, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 14, backgroundColor: cores.acentoFundo, alignItems: 'center' },

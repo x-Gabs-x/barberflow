@@ -6,6 +6,7 @@ import Campo from '../../components/Campo';
 import { api, ErroApi, errosPorCampo } from '../../api/cliente';
 import { Perfil, rotaDoPerfil, useSessao } from '../../context/SessaoContext';
 import { cores, raio } from '../../theme';
+import { digitos, formatarCpf } from '../../utils/formatacao';
 
 type Barbearia = { id: string; nome: string; perfil: Perfil };
 type RespostaLogin = {
@@ -124,10 +125,11 @@ export default function TelaLogin() {
             <View style={estilos.formulario}>
               <Campo
                 rotulo="CPF"
-                valor={cpf}
-                onChangeText={setCpf}
+                valor={formatarCpf(cpf)}
+                onChangeText={(texto) => setCpf(digitos(texto).slice(0, 11))}
                 placeholder="000.000.000-00"
                 keyboardType="numeric"
+                maxLength={14}
                 erro={erros.cpf}
               />
               <Campo

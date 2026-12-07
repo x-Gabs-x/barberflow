@@ -157,7 +157,7 @@ export default function Tela() {
   return (
     <ScrollView style={estilos.tela} contentContainerStyle={estilos.pagina} keyboardShouldPersistTaps="handled">
       <View style={estilos.cabecalho}>
-        <Text style={estilos.marca}>BARBERFLOW  /  GESTÃO</Text>
+        <Text style={estilos.marca}>Resumo financeiro</Text>
         <Text style={estilos.titulo}>Fechamento do dia</Text>
         <Text style={estilos.suave}>Confira os atendimentos e comprovantes do dia. O total é calculado pela soma dos atendimentos validados.</Text>
       </View>
@@ -388,8 +388,8 @@ const estilos = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cores.fundo },
   pagina: { width: '100%', maxWidth: 1240, alignSelf: 'center', padding: 20, paddingBottom: 64, gap: 16 },
   cabecalho: { gap: 8, paddingVertical: 8 },
-  marca: { color: cores.cobalto, letterSpacing: 2, fontSize: 11, fontWeight: '800' },
-  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho, fontFamily: Platform.OS === 'web' ? 'Roboto Condensed' : undefined, textTransform: Platform.OS === 'web' ? 'uppercase' : undefined, letterSpacing: Platform.OS === 'web' ? 0.25 : undefined },
+  marca: { color: cores.cobalto, letterSpacing: 0.2, fontSize: 12, fontWeight: '700' },
+  titulo: { fontSize: 28, fontWeight: '800', color: cores.marinho },
   suave: { color: cores.textoSuave, fontSize: 13, lineHeight: 19 },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   dia: { flex: 1, alignItems: 'center', gap: 7 },

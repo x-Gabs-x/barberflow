@@ -1,11 +1,13 @@
 import { ComponentRef, useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SymbolView } from 'expo-symbols';
 import Botao from '../../components/Botao';
 import Campo from '../../components/Campo';
 import Card from '../../components/Card';
 import { api, ErroApi } from '../../api/cliente';
 import { cores, raio } from '../../theme';
+import { digitos, formatarTelefone, mascararCodigoEquipe } from '../../utils/formatacao';
 
 type Barbearia = {
   id: string;
@@ -25,6 +27,7 @@ const horaValida = (h: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
 
 export default function Configuracoes() {
   const [codigo, setCodigo] = useState('');
+  const [codigoVisivel, setCodigoVisivel] = useState(false);
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');
   const [cidade, setCidade] = useState('');
@@ -47,7 +50,7 @@ export default function Configuracoes() {
   function preencher(b: Barbearia) {
     setCodigo(b.codigo);
     setNome(b.nome);
-    setTelefone(b.telefone ?? '');
+    setTelefone(digitos(b.telefone ?? '').slice(0, 11));
     setCidade(b.cidade ?? '');
     setAbertura(b.hora_abertura);
     setFechamento(b.hora_fechamento);
@@ -67,7 +70,7 @@ export default function Configuracoes() {
     try {
       const salva = await api.patch<Barbearia>('/barbearia', {
         nome: nome.trim(),
-        telefone: telefone.trim() || null,
+        telefone: digitos(telefone).slice(0, 11) || null,
         cidade: cidade.trim() || null,
         hora_abertura: abertura,
         hora_fechamento: fechamento,
@@ -103,7 +106,7 @@ export default function Configuracoes() {
     <ScrollView ref={rolagem} style={estilos.telaWeb} contentContainerStyle={estilos.paginaWeb}>
       <View style={estilos.cabecalhoWeb}>
         <View style={{ gap: 4 }}>
-          <Text style={estilos.marcaWeb}>BARBEARIA  /  PREFERÊNCIAS</Text>
+          <Text style={estilos.marcaWeb}>Preferências da barbearia</Text>
           <Text style={estilos.tituloWeb}>Configurações</Text>
           <Text style={estilos.subtituloWeb}>Dados, horários e acesso da sua barbearia.</Text>
         </View>
@@ -116,7 +119,7 @@ export default function Configuracoes() {
             <View style={estilos.tituloLinhaWeb}><View style={estilos.numeroSecaoWeb}><Text style={estilos.numeroSecaoTextoWeb}>01</Text></View><View style={{ flex: 1, gap: 3 }}><Text style={estilos.tituloCartaoWeb}>Dados da barbearia</Text><Text style={estilos.descricaoWeb}>Informações exibidas para a sua equipe.</Text></View></View>
             <Campo rotulo="Nome da barbearia" valor={nome} onChangeText={setNome} placeholder="Nome da barbearia" />
             <View style={estilos.linhaCamposWeb}>
-              <View style={{ flex: 1 }}><Campo rotulo="Telefone (opcional)" valor={telefone} onChangeText={setTelefone} keyboardType="phone-pad" placeholder="(00) 00000-0000" /></View>
+              <View style={{ flex: 1 }}><Campo rotulo="Telefone (opcional)" valor={formatarTelefone(telefone)} onChangeText={(valor) => setTelefone(digitos(valor).slice(0, 11))} keyboardType="phone-pad" maxLength={15} placeholder="(00) 00000-0000" /></View>
               <View style={{ flex: 1 }}><Campo rotulo="Cidade (opcional)" valor={cidade} onChangeText={setCidade} placeholder="Cidade" /></View>
             </View>
           </View>
@@ -135,7 +138,12 @@ export default function Configuracoes() {
             <View style={estilos.numeroSecaoClaroWeb}><Text style={estilos.numeroSecaoTextoClaroWeb}>03</Text></View>
             <Text style={estilos.tituloCodigoWeb}>Código da equipe</Text>
             <Text style={estilos.descricaoCodigoWeb}>Compartilhe este código para que parceiros e recepção solicitem acesso.</Text>
-            <View style={estilos.codigoBoxWeb}><Text selectable style={estilos.codigoWeb}>{codigo || '—'}</Text></View>
+            <View style={estilos.codigoBoxWeb}>
+              <Text selectable style={estilos.codigoWeb}>{codigo ? codigoVisivel ? codigo : mascararCodigoEquipe(codigo) : '—'}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={codigoVisivel ? 'Ocultar código da equipe' : 'Mostrar código da equipe'} onPress={() => setCodigoVisivel((visivel) => !visivel)} style={estilos.botaoOlhoWeb}>
+                <SymbolView name={codigoVisivel ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' } : { ios: 'eye', android: 'visibility', web: 'visibility' }} size={20} tintColor={cores.branco} aria-hidden />
+              </Pressable>
+            </View>
             <Pressable accessibilityRole="button" onPress={() => { void copiarCodigo(); }} style={({ pressed }) => [estilos.botaoCopiarWeb, pressed && estilos.botaoCopiarPressionadoWeb]}><Text style={estilos.botaoCopiarTextoWeb}>Copiar código</Text></Pressable>
             <View style={estilos.divisorWeb} />
             <Text style={estilos.descricaoCodigoWeb}>Gerar outro código invalida o atual para novos pedidos. Quem já está na equipe mantém o acesso.</Text>
@@ -157,7 +165,12 @@ export default function Configuracoes() {
 
       <View style={estilos.cartaoCodigo}>
         <Text style={{ color: '#B9C2D0', fontSize: 14 }}>Código da barbearia</Text>
-        <Text style={estilos.codigo}>{codigo}</Text>
+        <View style={estilos.codigoLinha}>
+          <Text selectable style={estilos.codigo}>{codigo ? codigoVisivel ? codigo : mascararCodigoEquipe(codigo) : '—'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={codigoVisivel ? 'Ocultar código da equipe' : 'Mostrar código da equipe'} onPress={() => setCodigoVisivel((visivel) => !visivel)} style={estilos.botaoOlho}>
+            <SymbolView name={codigoVisivel ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' } : { ios: 'eye', android: 'visibility', web: 'visibility' }} size={20} tintColor="#B9C2D0" aria-hidden />
+          </Pressable>
+        </View>
         <Text style={{ color: '#B9C2D0', fontSize: 13 }}>Passe este código para a equipe pedir entrada.</Text>
         <Botao titulo="Gerar novo código" variante="secundario" onPress={novoCodigo} />
       </View>
@@ -165,7 +178,7 @@ export default function Configuracoes() {
       <Card>
         <Text style={estilos.titulo}>Dados da barbearia</Text>
         <Campo rotulo="Nome" valor={nome} onChangeText={setNome} />
-        <Campo rotulo="Telefone" valor={telefone} onChangeText={setTelefone} keyboardType="phone-pad" placeholder="(83) 90000-0000" />
+        <Campo rotulo="Telefone" valor={formatarTelefone(telefone)} onChangeText={(valor) => setTelefone(digitos(valor).slice(0, 11))} keyboardType="phone-pad" maxLength={15} placeholder="(83) 90000-0000" />
         <Campo rotulo="Cidade" valor={cidade} onChangeText={setCidade} />
       </Card>
 
@@ -190,7 +203,7 @@ const estilos = StyleSheet.create({
   telaWeb: { flex: 1, backgroundColor: cores.fundo },
   paginaWeb: { width: '100%', maxWidth: 1320, alignSelf: 'center', paddingHorizontal: 36, paddingVertical: 30, gap: 22 },
   cabecalhoWeb: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
-  marcaWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
+  marcaWeb: { color: cores.cobalto, fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   tituloWeb: { color: cores.marinho, fontSize: 32, lineHeight: 38, fontWeight: '800' },
   subtituloWeb: { color: cores.textoSuave, fontSize: 15 },
   seloPrivacidadeWeb: { backgroundColor: cores.acentoFundo, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20 },
@@ -215,8 +228,9 @@ const estilos = StyleSheet.create({
   numeroSecaoTextoClaroWeb: { color: cores.branco, fontSize: 12, fontWeight: '800' },
   tituloCodigoWeb: { color: cores.branco, fontSize: 20, fontWeight: '700' },
   descricaoCodigoWeb: { color: '#D1D9E6', fontSize: 13, lineHeight: 19 },
-  codigoBoxWeb: { backgroundColor: 'rgba(255,255,255,0.09)', padding: 13, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
-  codigoWeb: { color: cores.branco, fontSize: 21, fontWeight: '800', letterSpacing: 1.2, textAlign: 'center' },
+  codigoBoxWeb: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  codigoWeb: { flex: 1, color: cores.branco, fontSize: 21, fontWeight: '800', letterSpacing: 1.2, textAlign: 'center' },
+  botaoOlhoWeb: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
   botaoCopiarWeb: { minHeight: 42, borderRadius: 9, backgroundColor: cores.cobalto, alignItems: 'center', justifyContent: 'center' },
   botaoCopiarPressionadoWeb: { backgroundColor: cores.royal },
   botaoCopiarTextoWeb: { color: cores.branco, fontSize: 13, fontWeight: '700' },
@@ -229,7 +243,9 @@ const estilos = StyleSheet.create({
   avisoWeb: { padding: 12, borderRadius: 10, backgroundColor: cores.okFundo },
   titulo: { fontSize: 17, fontWeight: '600', color: cores.marinho },
   cartaoCodigo: { backgroundColor: cores.marinho, borderRadius: raio.card, padding: 20, gap: 8 },
-  codigo: { color: cores.acento, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
+  codigoLinha: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  codigo: { flex: 1, color: cores.acento, fontSize: 28, fontWeight: '700', letterSpacing: 2 },
+  botaoOlho: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   aviso: { padding: 12, borderRadius: 12 },
   avisoOk: { backgroundColor: cores.okFundo },
   avisoErro: { backgroundColor: cores.erroFundo },
