@@ -19,6 +19,7 @@ const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
   clientes: { ios: 'person.crop.circle', android: 'person', web: 'person' },
   equipe: { ios: 'person.2', android: 'groups', web: 'groups' },
   servicos: { ios: 'scissors', android: 'content_cut', web: 'content_cut' },
+  produtos: { ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' },
   configuracoes: { ios: 'gearshape', android: 'settings', web: 'settings' },
   atendimentos: { ios: 'list.clipboard', android: 'assignment', web: 'assignment' },
 };
@@ -28,6 +29,7 @@ const ROTULOS_ABAS: Partial<Record<string, string>> = {
   clientes: 'Clientes',
   equipe: 'Equipe',
   servicos: 'Serviços',
+  produtos: 'Produtos',
   configuracoes: 'Configurações',
   atendimentos: 'Atendimentos',
 };
@@ -148,6 +150,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
       { titulo: 'Clientes', rota: '/dono/clientes' },
       { titulo: 'Equipe', rota: '/dono/equipe' },
       { titulo: 'Serviços', rota: '/dono/servicos' },
+      { titulo: 'Produtos', rota: '/dono/produtos' },
       { titulo: 'Configurações', rota: '/dono/configuracoes' },
     ],
     parceiro: [{ titulo: 'Agenda', rota: '/parceiro/agenda' }],

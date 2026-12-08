@@ -72,6 +72,24 @@ function Historico({ itens }: { itens: AlteracaoEscote[] | 'carregando' }) {
   );
 }
 
+// Senha temporária gerada pelo dono: mostrada uma vez só, nos dois layouts (celular e computador).
+function CartaoSenhaTemporaria({ senha, onFechar }: { senha: SenhaRedefinida; onFechar: () => void }) {
+  return (
+    <Card style={estilos.cartaoSenha}>
+      <Text style={estilos.nome}>Senha temporária de {senha.usuario.nome_completo}</Text>
+      <Text selectable style={estilos.senha}>{senha.senha_temporaria}</Text>
+      <Text style={estilos.suave}>
+        Passe esta senha pessoalmente. Ela vale até {dataHora(senha.expira_em)} e, no primeiro
+        acesso, a pessoa vai precisar criar uma senha nova. Ela não aparece de novo depois que você fechar.
+      </Text>
+      {senha.demonstracao ? (
+        <Text style={estilos.suave}>Modo de demonstração: nenhuma senha foi alterada de verdade.</Text>
+      ) : null}
+      <Botao titulo="Já anotei, fechar" variante="secundario" onPress={onFechar} />
+    </Card>
+  );
+}
+
 export default function Equipe() {
   const { refresh } = useLocalSearchParams<{ refresh?: string }>();
   const [equipe, setEquipe] = useState<Membro[]>([]);
@@ -259,6 +277,7 @@ export default function Equipe() {
         </View>
 
         {aviso ? <Text accessibilityRole="alert" style={[estilos.avisoWeb, aviso.erro ? estilos.avisoWebErro : estilos.avisoWebOk]}>{aviso.texto}</Text> : null}
+        {senhaGerada ? <CartaoSenhaTemporaria senha={senhaGerada} onFechar={() => setSenhaGerada(null)} /> : null}
         {conviteAberto ? (
           <View style={estilos.conviteWeb}>
             <View style={{ flex: 1, gap: 4 }}>
@@ -326,6 +345,18 @@ export default function Equipe() {
                   {selecionado.perfil !== 'dono' ? <Pressable accessibilityRole="button" onPress={() => { void remover(selecionado); }} style={estilos.botaoDesativarWeb}><Text style={estilos.botaoDesativarTextoWeb}>{confirmarRemocao === selecionado.id ? 'Confirmar' : 'Desativar'}</Text></Pressable> : null}
                   {selecionado.perfil === 'parceiro' ? <Pressable accessibilityRole="button" disabled={salvandoEscote} onPress={() => { void salvarEscote(selecionado); }} style={estilos.botaoSalvarWeb}><Text style={estilos.botaoSalvarTextoWeb}>{salvandoEscote ? 'Salvando…' : 'Salvar'}</Text></Pressable> : null}
                 </View>
+                {selecionado.perfil !== 'dono' ? (
+                  <>
+                    <Pressable accessibilityRole="button" onPress={() => { void redefinirSenha(selecionado); }} style={[estilos.botaoDesativarWeb, estilos.botaoSenhaWeb]}>
+                      <Text style={estilos.botaoDesativarTextoWeb}>{confirmarSenha === selecionado.id ? 'Confirmar nova senha temporária' : 'Redefinir senha'}</Text>
+                    </Pressable>
+                    {confirmarSenha === selecionado.id ? (
+                      <Text style={estilos.ajudaEditorWeb}>
+                        Toque de novo para gerar uma senha temporária para {selecionado.usuario.nome_completo}. A senha atual deixa de funcionar.
+                      </Text>
+                    ) : null}
+                  </>
+                ) : null}
               </>
             ) : <Text style={estilos.suave}>Selecione um integrante para ver os dados.</Text>}
           </View>
@@ -354,20 +385,7 @@ export default function Equipe() {
         </View>
       ) : null}
 
-      {senhaGerada ? (
-        <Card style={estilos.cartaoSenha}>
-          <Text style={estilos.nome}>Senha temporária de {senhaGerada.usuario.nome_completo}</Text>
-          <Text selectable style={estilos.senha}>{senhaGerada.senha_temporaria}</Text>
-          <Text style={estilos.suave}>
-            Passe esta senha pessoalmente. Ela vale até {dataHora(senhaGerada.expira_em)} e, no primeiro
-            acesso, a pessoa vai precisar criar uma senha nova. Ela não aparece de novo depois que você fechar.
-          </Text>
-          {senhaGerada.demonstracao ? (
-            <Text style={estilos.suave}>Modo de demonstração: nenhuma senha foi alterada de verdade.</Text>
-          ) : null}
-          <Botao titulo="Já anotei, fechar" variante="secundario" onPress={() => setSenhaGerada(null)} />
-        </Card>
-      ) : null}
+      {senhaGerada ? <CartaoSenhaTemporaria senha={senhaGerada} onFechar={() => setSenhaGerada(null)} /> : null}
 
       <Text style={estilos.secao}>Pedidos de entrada ({pedidos.length})</Text>
       {pedidos.length === 0 ? (
@@ -513,6 +531,7 @@ const estilos = StyleSheet.create({
   inputEscoteWeb: { height: 44, paddingHorizontal: 12, borderWidth: 1.5, borderColor: cores.marinho, borderRadius: 9, backgroundColor: cores.branco, color: cores.texto, fontSize: 15 },
   ajudaEditorWeb: { color: cores.textoSuave, fontSize: 12, lineHeight: 17 },
   acoesEditorWeb: { flexDirection: 'row', gap: 9, marginTop: 7 },
+  botaoSenhaWeb: { flex: 0, marginTop: 9 },
   botaoDesativarWeb: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: cores.branco, borderWidth: 1, borderColor: cores.borda },
   botaoDesativarTextoWeb: { color: cores.marinho, fontWeight: '600', fontSize: 13 },
   botaoSalvarWeb: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: cores.acento },
