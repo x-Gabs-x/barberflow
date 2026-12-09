@@ -108,7 +108,7 @@ test('cliente HTTP ignora 401 antigo inclusive ao trocar barbearia com o mesmo t
     await assert.rejects(chamada); assert.equal(invalida, 0);
     global.fetch = async () => new Response('{}', { status: 401 });
     await assert.rejects(c.api.get('/me')); assert.equal(invalida, 1);
-    await assert.rejects(c.enviarComprovante('a', new Blob(), 'image/png')); assert.equal(invalida, 2);
+    await assert.rejects(c.enviarComprovante('a', new Blob([new Uint8Array([137,80,78,71,13,10,26,10])]), 'image/png')); assert.equal(invalida, 2);
     global.fetch = async () => { throw new TypeError('rede'); };
     await assert.rejects(c.api.get('/me')); assert.equal(invalida, 2);
   } finally { global.fetch = anterior; }

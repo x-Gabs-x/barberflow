@@ -27,7 +27,8 @@ router.use(exigirPerfil('dono'));
 
 const { responder } = parte5;
 
-router.get('/', responder((req) => parte5.obterBarbearia(req.usuario)));
+router.get('/', exigirPerfil('dono', 'parceiro', 'recepcao'), responder((req) => parte5.obterBarbearia(req.usuario)));
+router.use(exigirPerfil('dono'));
 router.patch('/', validar(edicaoBarbearia), responder((req) => parte5.editarBarbearia(req.usuario, req.body)));
 router.post('/novo-id', responder((req) => parte5.gerarNovoCodigo(req.usuario)));
 

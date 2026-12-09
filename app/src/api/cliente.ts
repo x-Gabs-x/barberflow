@@ -99,6 +99,17 @@ export const api = {
   delete: <T>(caminho: string) => chamar<T>('DELETE', caminho),
 };
 export async function enviarComprovante(id: string, arquivo: Blob, mime: string, revisao?: string) {
+  const conteudo = new Uint8Array(await arquivo.arrayBuffer());
+  const assinaturaValida = mime === 'image/jpeg'
+    ? conteudo[0] === 0xff && conteudo[1] === 0xd8 && conteudo[2] === 0xff
+    : mime === 'image/png'
+      ? conteudo.length >= 8 && conteudo.subarray(0, 8).every((byte, indice) => byte === [137, 80, 78, 71, 13, 10, 26, 10][indice])
+      : mime === 'application/pdf'
+        ? conteudo[0] === 0x25 && conteudo[1] === 0x50 && conteudo[2] === 0x44 && conteudo[3] === 0x46 && conteudo[4] === 0x2d
+        : false;
+  if (!assinaturaValida) {
+    throw new ErroApi(400, 'arquivo_invalido', 'O conteúdo do comprovante não corresponde ao formato selecionado.');
+  }
   const cabecalhos: Record<string, string> = { 'Content-Type': mime };
   if (revisao) cabecalhos['x-atendimento-revisao'] = revisao;
   const tokenEnviado = sessao.token;
@@ -107,7 +118,7 @@ export async function enviarComprovante(id: string, arquivo: Blob, mime: string,
   if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
   if (sessao.barbearia) cabecalhos['x-barbearia'] = sessao.barbearia;
   const resposta = await fetch(`${URL_API}/atendimentos/${encodeURIComponent(id)}/comprovante`, {
-    method: 'POST', headers: cabecalhos, body: arquivo,
+    method: 'POST', headers: cabecalhos, body: conteudo,
   });
   const dados = await resposta.json().catch(() => null);
   if (tokenEnviado && vigente() && resposta.status === 403 && dados?.erro === 'trocar_senha_obrigatoria') aoExigirTroca?.();

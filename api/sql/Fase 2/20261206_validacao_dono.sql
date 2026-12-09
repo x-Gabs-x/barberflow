@@ -1,7 +1,4 @@
-begin;
 
--- Permite que o dono valide diretamente um atendimento registrado, com as
--- mesmas garantias de revisão e comprovante exigidas da recepção.
 create or replace function public.bf_recepcao_validar_revisao(p_id uuid, p_estabelecimento uuid, p_usuario uuid, p_revisao uuid)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare v_status text; v_revisao uuid; v_perfil text;

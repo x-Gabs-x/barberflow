@@ -35,6 +35,14 @@ router.get('/:id', quemAtende, validar(parametroId, 'params'), async (req, res) 
     return res.json(resultado);
   } catch (erro) { return parte3.responderFalha(res, erro); }
 });
+router.delete('/:id/expirar-sem-cliente', exigirPerfil('parceiro'), validar(parametroId, 'params'), async (req, res) => {
+  try {
+    const excluido = demo.ativo(req)
+      ? demo.expirarSemCliente(req, req.params.id)
+      : (await parte3.expirarAtendimentoSemCliente(req.usuario, req.params.id)).excluido;
+    return res.json({ excluido });
+  } catch (erro) { return parte3.responderFalha(res, erro); }
+});
 router.patch('/:id', quemAtende, validar(parametroId, 'params'), validar(edicao), async (req, res) => {
   try {
     const encerrarViaPatch = !!req.body.fim;

@@ -131,8 +131,8 @@ export default function Servicos() {
           </View>
           {listaFiltrada.length ? listaFiltrada.map((s) => <View key={s.id} style={[estilos.servicoWeb, !s.ativo && estilos.servicoInativoWeb]}>
             <View style={estilos.servicoCabecalhoWeb}><View style={{ flex: 1 }}><Text style={estilos.tituloCartaoWeb}>{s.nome}</Text><Text style={estilos.precoWeb}>R$ {mostrarPreco(s.preco)}</Text></View><SeloStatus tipo={s.ativo ? 'ativo' : 'inativo'} /></View>
-            <View style={estilos.edicaoWeb}><View style={{ flex: 1 }}><Campo rotulo="Preço atualizado (R$)" valor={precos[s.id] ?? ''} onChangeText={(t) => setPrecos((atual) => ({ ...atual, [s.id]: t }))} keyboardType="numeric" /></View><Pressable accessibilityRole="button" onPress={() => { void salvarPreco(s); }} style={estilos.salvarWeb}><Text style={estilos.salvarTextoWeb}>Salvar preço</Text></Pressable></View>
-            <Pressable accessibilityRole="button" onPress={() => { void alternarAtivo(s); }} style={estilos.acaoTextoWeb}><Text style={s.ativo ? estilos.desativarTextoWeb : estilos.ativarTextoWeb}>{s.ativo ? 'Desativar serviço' : 'Reativar serviço'}</Text></Pressable>
+            <View style={estilos.edicaoWeb}><View style={{ flex: 1 }}><Campo rotulo="Preço atualizado (R$)" valor={precos[s.id] ?? ''} onChangeText={(t) => setPrecos((atual) => ({ ...atual, [s.id]: t }))} keyboardType="numeric" /></View><Pressable accessibilityRole="button" onPress={() => { void salvarPreco(s); }} style={[estilos.botaoAcaoWeb, estilos.botaoAcaoPrimarioWeb]}><Text style={estilos.botaoAcaoTextoWeb}>Salvar preço</Text></Pressable></View>
+            <Pressable accessibilityRole="button" onPress={() => { void alternarAtivo(s); }} style={[estilos.botaoAcaoWeb, estilos.botaoSoltoWeb, s.ativo ? estilos.botaoAcaoPerigoWeb : estilos.botaoAcaoOkWeb]}><Text style={estilos.botaoAcaoTextoWeb}>{s.ativo ? 'Desativar serviço' : 'Reativar serviço'}</Text></Pressable>
           </View>) : <View style={estilos.vazioWeb}><Text style={estilos.tituloCartaoWeb}>Nenhum serviço encontrado</Text><Text style={estilos.descricaoWeb}>Ajuste a busca ou escolha outro filtro.</Text></View>}
         </ScrollView>
       </View>
@@ -221,11 +221,12 @@ const estilos = StyleSheet.create({
   servicoCabecalhoWeb: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   precoWeb: { color: cores.cobalto, fontSize: 20, fontWeight: '800', marginTop: 3 },
   edicaoWeb: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  salvarWeb: { height: 44, borderRadius: 9, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: cores.cobalto },
-  salvarTextoWeb: { color: cores.branco, fontSize: 13, fontWeight: '700' },
-  acaoTextoWeb: { alignSelf: 'flex-start', paddingVertical: 4 },
-  desativarTextoWeb: { color: cores.erro, fontSize: 13, fontWeight: '600' },
-  ativarTextoWeb: { color: cores.cobalto, fontSize: 13, fontWeight: '700' },
+  botaoAcaoWeb: { height: 44, borderRadius: 9, paddingHorizontal: 16, justifyContent: 'center', alignItems: 'center' },
+  botaoSoltoWeb: { alignSelf: 'flex-start' },
+  botaoAcaoPrimarioWeb: { backgroundColor: cores.cobalto },
+  botaoAcaoPerigoWeb: { backgroundColor: cores.erro },
+  botaoAcaoOkWeb: { backgroundColor: cores.ok },
+  botaoAcaoTextoWeb: { color: cores.branco, fontSize: 13, fontWeight: '700' },
   vazioWeb: { padding: 26, alignItems: 'center', backgroundColor: cores.branco, borderRadius: 14, borderWidth: 1, borderColor: cores.borda, gap: 6 },
   secao: { fontSize: 20, fontWeight: '700', color: cores.marinho, marginTop: 4 },
   titulo: { fontSize: 17, fontWeight: '600', color: cores.texto },

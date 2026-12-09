@@ -74,19 +74,31 @@ async function listarEquipe(usuario, status) {
 async function listarHistoricoEscote(usuario) {
   if (ehDemo(usuario)) return dados.historicoEscote.map((h) => ({ ...h, nome: dados.equipe.find((m) => m.id === h.vinculo_id)?.usuario.nome_completo ?? 'Barbeiro' }));
   const equipe = await listarEquipe(usuario, 'ativo');
-  const ids = equipe.filter((m) => m.perfil === 'parceiro').map((m) => m.id);
+  const ids = equipe.filter((m) => m.perfil !== 'recepcao').map((m) => m.id);
   if (!ids.length) return [];
-  const nomes = new Map(equipe.map((m) => [m.id, m.usuario.nome_completo]));
+  const nomesVinculo = new Map(equipe.map((m) => [m.id, m.usuario.nome_completo]));
   const { data, error } = await supabase.from('historico_escote')
-    .select('vinculo_id,percentual_anterior,percentual_novo')
+    .select('id,vinculo_id,percentual_anterior,percentual_novo,alterado_por,alterado_em')
     .in('vinculo_id', ids);
   conferirBanco(error);
+  const idsUsuarios = [...new Set(data.map((item) => item.alterado_por).filter(Boolean))];
+  let nomesUsuario = new Map();
+  if (idsUsuarios.length) {
+    const resposta = await supabase.from('usuario').select('id,nome_completo').in('id', idsUsuarios);
+    conferirBanco(resposta.error);
+    nomesUsuario = new Map(resposta.data.map((item) => [item.id, item.nome_completo]));
+  }
   return data.map((item) => ({
+    id: item.id,
     vinculo_id: item.vinculo_id,
-    nome: nomes.get(item.vinculo_id) ?? 'Barbeiro',
+    nome: nomesVinculo.get(item.vinculo_id) ?? 'Barbeiro',
     percentual_anterior: numeroOuNulo(item.percentual_anterior),
     percentual_novo: numeroOuNulo(item.percentual_novo),
-  }));
+    alterado_em: item.alterado_em,
+    alterado_por: item.alterado_por
+      ? { id: item.alterado_por, nome_completo: nomesUsuario.get(item.alterado_por) ?? null }
+      : null,
+  })).sort(maisRecentePrimeiro);
 }
 
 async function buscarVinculo(usuario, id, status) {
@@ -171,17 +183,51 @@ async function recusarPedido(usuario, id) {
 }
 
 async function alterarEscote(usuario, id, percentual) {
-  const membro = await buscarVinculo(usuario, id, 'ativo');
-  if (membro.perfil === 'recepcao') {
-    throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
+  if (ehDemo(usuario)) {
+    const membro = await buscarVinculo(usuario, id, 'ativo');
+    if (membro.perfil === 'recepcao') {
+      throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
+    }
+    const anterior = membro.escote_percentual;
+    if (anterior === percentual) {
+      return { ok: true, alterado: false, percentual_anterior: anterior, percentual_novo: percentual };
+    }
+    await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
+    await registrarEscote(usuario, id, anterior, percentual);
+    return { ok: true, alterado: true, percentual_anterior: anterior, percentual_novo: percentual };
   }
-  const anterior = membro.escote_percentual;
-  if (anterior === percentual) {
-    return { ok: true, alterado: false, percentual_anterior: anterior, percentual_novo: percentual };
+
+  const { data, error } = await supabase.rpc('bf_escote_alterar', {
+    p_usuario: usuario.id,
+    p_estabelecimento: usuario.estabelecimento_id,
+    p_vinculo: id,
+    p_percentual: percentual,
+  });
+  if (error) {
+    const mensagem = String(error.message || '');
+    if (mensagem.includes('BF_ESCOTE_SEM_PERMISSAO')) {
+      throw falha(403, 'sem_permissao', 'Somente o dono desta barbearia pode alterar escotes.');
+    }
+    if (mensagem.includes('BF_VINCULO_NAO_ENCONTRADO')) {
+      throw falha(404, 'nao_encontrado', 'Pessoa não encontrada.');
+    }
+    if (mensagem.includes('BF_PERFIL_SEM_ESCOTE')) {
+      throw falha(400, 'sem_escote', 'A recepção não recebe escote.');
+    }
+    if (mensagem.includes('BF_ESCOTE_INVALIDO')) {
+      throw falha(400, 'escote_invalido', 'Informe um escote entre 0% e 100% para um dono ou parceiro.');
+    }
+    conferirBanco(error);
   }
-  await atualizarVinculo(usuario, id, 'ativo', { escote_percentual: percentual });
-  await registrarEscote(usuario, id, anterior, percentual);
-  return { ok: true, alterado: true, percentual_anterior: anterior, percentual_novo: percentual };
+  if (!data || typeof data !== 'object' || typeof data.alterado !== 'boolean') {
+    throw falha(503, 'escote_indisponivel', 'Não foi possível confirmar a alteração do escote.');
+  }
+  return {
+    ok: true,
+    alterado: data.alterado,
+    percentual_anterior: numeroOuNulo(data.percentual_anterior),
+    percentual_novo: numeroOuNulo(data.percentual_novo),
+  };
 }
 
 const formatarHistorico = (h, nomes) => ({

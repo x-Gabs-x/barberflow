@@ -12,7 +12,15 @@ import { cores } from '../../theme';
 import { mascararCodigoEquipe } from '../../utils/formatacao';
 
 type Aviso = { texto: string; erro: boolean } | null;
-type HistoricoEscote = { vinculo_id: string; nome: string; percentual_anterior: number | null; percentual_novo: number | null };
+type HistoricoEscote = {
+  id: string;
+  vinculo_id: string;
+  nome: string;
+  percentual_anterior: number | null;
+  percentual_novo: number | null;
+  alterado_em: string | null;
+  alterado_por: { id: string; nome_completo: string | null } | null;
+};
 
 const nomesPerfil = { dono: 'Dono', parceiro: 'Parceiro', recepcao: 'Recepção' };
 
@@ -139,7 +147,7 @@ export default function Equipe() {
         if (!ativo) return;
         preencher(ativos, aguardando);
         setSelecionadoId((atual) => atual && ativos.some((m) => m.id === atual) ? atual : ativos.find((m) => m.perfil === 'parceiro')?.id ?? ativos[0]?.id ?? null);
-        void api.get<HistoricoEscote[]>('/equipe/historico-escote').then((historico) => { if (ativo) setHistoricoEscote(historico); }).catch(() => { if (ativo) setHistoricoEscote([]); });
+        void api.get<HistoricoEscote[]>('/equipe/historico-escote').then((historico) => { if (ativo) setHistoricoEscote(historico); }).catch((e) => { if (ativo) mostrarErro(e); });
       })
       .catch((e) => { if (ativo) setAviso({ texto: e instanceof ErroApi ? e.message : 'Não consegui falar com a API.', erro: true }); });
     return () => { ativo = false; };
@@ -200,17 +208,21 @@ export default function Equipe() {
     }
   }
 
-  async function salvarEscote(membro: Membro) {
-    const percentual = lerEscote(escotes[membro.id] ?? '');
+  async function salvarEscote(membro: Membro, texto = escotes[membro.id] ?? '') {
+    const percentual = lerEscote(texto);
     if (percentual === null) return avisar('O escote deve ser um número inteiro de 0 a 100.', true);
+    setSalvandoEscote(true);
     try {
       const r = await equipeApi.alterarEscote(membro.id, percentual);
       if (!r.alterado) return avisar(`O escote de ${membro.usuario.nome_completo} já é ${percentual}%.`);
       setEquipe(equipe.map((m) => (m.id === membro.id ? { ...m, escote_percentual: percentual } : m)));
+      setEscotes((atuais) => ({ ...atuais, [membro.id]: String(percentual) }));
       if (historicos[membro.id]) void carregarHistorico(membro.id);
       avisar(`Escote de ${membro.usuario.nome_completo}: ${r.percentual_anterior ?? '-'}% → ${percentual}%. Vale para os próximos atendimentos.`);
     } catch (e) {
       mostrarErro(e);
+    } finally {
+      setSalvandoEscote(false);
     }
   }
 
@@ -339,11 +351,11 @@ export default function Equipe() {
                 <Text style={estilos.rotuloEditorWeb}>Telefone</Text>
                 <View style={estilos.campoLeituraWeb}><Text style={estilos.textoCampoWeb}>{selecionado.usuario.telefone || 'Não informado'}</Text></View>
                 <Text style={estilos.rotuloEditorWeb}>Escote (%)</Text>
-                {selecionado.perfil === 'parceiro' ? <TextInput accessibilityLabel="Escote do barbeiro em porcentagem" keyboardType="decimal-pad" value={escoteEditado} onChangeText={setEscoteEditado} style={estilos.inputEscoteWeb} /> : <View style={estilos.campoLeituraWeb}><Text style={estilos.textoCampoWeb}>{selecionado.escote_percentual ?? 'A definir'}</Text></View>}
+                {selecionado.perfil !== 'recepcao' ? <TextInput accessibilityLabel={`Escote de ${selecionado.perfil === 'dono' ? 'quem atende como dono' : 'quem atende como parceiro'} em porcentagem`} keyboardType="decimal-pad" value={escoteEditado} onChangeText={setEscoteEditado} style={estilos.inputEscoteWeb} /> : <View style={estilos.campoLeituraWeb}><Text style={estilos.textoCampoWeb}>Não recebe escote</Text></View>}
                 <Text style={estilos.ajudaEditorWeb}>O novo percentual vale somente para atendimentos registrados daqui para frente.</Text>
                 <View style={estilos.acoesEditorWeb}>
                   {selecionado.perfil !== 'dono' ? <Pressable accessibilityRole="button" onPress={() => { void remover(selecionado); }} style={estilos.botaoDesativarWeb}><Text style={estilos.botaoDesativarTextoWeb}>{confirmarRemocao === selecionado.id ? 'Confirmar' : 'Desativar'}</Text></Pressable> : null}
-                  {selecionado.perfil === 'parceiro' ? <Pressable accessibilityRole="button" disabled={salvandoEscote} onPress={() => { void salvarEscote(selecionado); }} style={estilos.botaoSalvarWeb}><Text style={estilos.botaoSalvarTextoWeb}>{salvandoEscote ? 'Salvando…' : 'Salvar'}</Text></Pressable> : null}
+                  {selecionado.perfil !== 'recepcao' ? <Pressable accessibilityRole="button" disabled={salvandoEscote} onPress={() => { void salvarEscote(selecionado, escoteEditado); }} style={estilos.botaoSalvarWeb}><Text style={estilos.botaoSalvarTextoWeb}>{salvandoEscote ? 'Salvando…' : 'Salvar'}</Text></Pressable> : null}
                 </View>
                 {selecionado.perfil !== 'dono' ? (
                   <>
@@ -364,7 +376,7 @@ export default function Equipe() {
 
         <View style={estilos.historicoWeb}>
           <Text style={estilos.tituloEditorWeb}>Histórico de alterações de escote</Text>
-          {historicoEscote.length ? historicoEscote.slice(-5).reverse().map((item, index) => <View key={`${item.vinculo_id}-${index}`} style={estilos.linhaHistoricoWeb}><Text style={estilos.textoHistoricoWeb}>{item.nome}: {item.percentual_anterior ?? '—'}% para {item.percentual_novo ?? '—'}%</Text><Text style={estilos.suave}>Alteração registrada</Text></View>) : <Text style={estilos.suave}>Nenhuma alteração registrada ainda.</Text>}
+          {historicoEscote.length ? historicoEscote.slice(0, 5).map((item) => <View key={item.id} style={estilos.linhaHistoricoWeb}><Text style={estilos.textoHistoricoWeb}>{item.nome}: {item.percentual_anterior ?? '—'}% para {item.percentual_novo ?? '—'}%</Text><Text style={estilos.suave}>{item.alterado_em ? new Date(item.alterado_em).toLocaleString('pt-BR') : 'Data não disponível'}{item.alterado_por?.nome_completo ? ` · por ${item.alterado_por.nome_completo}` : ''}</Text></View>) : <Text style={estilos.suave}>Nenhuma alteração registrada ainda.</Text>}
         </View>
 
         {pedidos.length ? (
@@ -442,7 +454,7 @@ export default function Equipe() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Botao titulo="Salvar escote" onPress={() => salvarEscote(m)} />
+                  <Botao titulo="Salvar escote" desabilitado={salvandoEscote} onPress={() => salvarEscote(m)} />
                 </View>
               </View>
               {historicos[m.id] ? <Historico itens={historicos[m.id]} /> : null}

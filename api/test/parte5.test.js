@@ -5,10 +5,16 @@ const assert = require('node:assert/strict');
 // e devolve as respostas da fila na ordem em que foram pedidas.
 const consultas = [];
 const respostas = [];
+const chamadasRpc = [];
+const respostasRpc = [];
 const moduloSupabase = require.resolve('../src/supabase');
 require.cache[moduloSupabase] = {
   id: moduloSupabase, filename: moduloSupabase, loaded: true,
   exports: {
+    rpc(nome, parametros) {
+      chamadasRpc.push({ nome, parametros });
+      return Promise.resolve(respostasRpc.shift() ?? { data: null, error: null });
+    },
     from(tabela) {
       const consulta = { tabela, operacao: 'select', filtros: {}, dados: null };
       consultas.push(consulta);
@@ -37,6 +43,8 @@ const dono = { id: 'u-dono', perfil: 'dono', estabelecimento_id: 'b-minha' };
 function preparar(...lista) {
   consultas.length = 0;
   respostas.length = 0;
+  chamadasRpc.length = 0;
+  respostasRpc.length = 0;
   respostas.push(...lista);
 }
 
@@ -169,26 +177,61 @@ test('banco: recusar marca o pedido como recusado', async () => {
 });
 
 test('banco: mudar escote grava o novo valor e o anterior no histórico', async () => {
-  preparar(vinculo('parceiro', 'ativo', 40), ok, { data: null, error: null });
+  preparar();
+  respostasRpc.push({ data: {
+    ok: true, alterado: true, percentual_anterior: 40, percentual_novo: 60,
+  }, error: null });
   const r = await parte5.alterarEscote(dono, 'v9', 60);
   assert.deepEqual(r, { ok: true, alterado: true, percentual_anterior: 40, percentual_novo: 60 });
-  assert.deepEqual(consultas[1].filtros, { id: 'v9', estabelecimento_id: 'b-minha', status: 'ativo' });
-  assert.deepEqual(consultas[1].dados, { escote_percentual: 60 });
-  assert.deepEqual(consultas[2].dados, { vinculo_id: 'v9', percentual_anterior: 40, percentual_novo: 60, alterado_por: 'u-dono' });
+  assert.deepEqual(chamadasRpc, [{
+    nome: 'bf_escote_alterar',
+    parametros: {
+      p_usuario: 'u-dono', p_estabelecimento: 'b-minha', p_vinculo: 'v9', p_percentual: 60,
+    },
+  }]);
+  assert.equal(consultas.length, 0);
 });
 
 test('banco: escote do dono também é configurável', async () => {
-  preparar(vinculo('dono', 'ativo', 100), ok, { data: null, error: null });
+  preparar();
+  respostasRpc.push({ data: {
+    ok: true, alterado: true, percentual_anterior: 100, percentual_novo: 65,
+  }, error: null });
   const r = await parte5.alterarEscote(dono, 'v9', 65);
-  assert.equal(r.percentual_novo, 65);
-  assert.equal(consultas.length, 3);
+  assert.deepEqual(r, { ok: true, alterado: true, percentual_anterior: 100, percentual_novo: 65 });
+  assert.equal(chamadasRpc[0].nome, 'bf_escote_alterar');
 });
 
 test('banco: salvar o mesmo escote não grava nada', async () => {
-  preparar(vinculo('parceiro', 'ativo', 40));
+  preparar();
+  respostasRpc.push({ data: {
+    ok: true, alterado: false, percentual_anterior: 40, percentual_novo: 40,
+  }, error: null });
   const r = await parte5.alterarEscote(dono, 'v9', 40);
   assert.equal(r.alterado, false);
-  assert.equal(consultas.length, 1);
+  assert.equal(chamadasRpc.length, 1);
+  assert.equal(consultas.length, 0);
+});
+
+test('banco: histórico geral inclui o dono, data e autor', async () => {
+  preparar(
+    { data: [
+      { id: 'v-dono', perfil: 'dono', status: 'ativo', escote_percentual: 65, usuario: { id: 'u-dono', nome_completo: 'Ana Dona' } },
+      { id: 'v9', perfil: 'parceiro', status: 'ativo', escote_percentual: 60, usuario: { id: 'u9', nome_completo: 'Pessoa Nova' } },
+      { id: 'v-rec', perfil: 'recepcao', status: 'ativo', escote_percentual: null, usuario: { id: 'u-rec', nome_completo: 'Recepção' } },
+    ], error: null },
+    { data: [
+      { id: 'h-dono', vinculo_id: 'v-dono', percentual_anterior: 100, percentual_novo: 65, alterado_por: 'u-dono', alterado_em: '2026-12-08T10:00:00Z' },
+      { id: 'h-parceiro', vinculo_id: 'v9', percentual_anterior: 40, percentual_novo: 60, alterado_por: 'u-dono', alterado_em: '2026-12-07T10:00:00Z' },
+    ], error: null },
+    { data: [{ id: 'u-dono', nome_completo: 'Ana Dona' }], error: null },
+  );
+  const historico = await parte5.listarHistoricoEscote(dono);
+  assert.deepEqual(historico.map((item) => item.id), ['h-dono', 'h-parceiro']);
+  assert.equal(historico[0].nome, 'Ana Dona');
+  assert.equal(historico[0].alterado_em, '2026-12-08T10:00:00Z');
+  assert.deepEqual(historico[0].alterado_por, { id: 'u-dono', nome_completo: 'Ana Dona' });
+  assert.deepEqual(consultas[1].filtros.vinculo_id, ['v-dono', 'v9']);
 });
 
 test('banco: histórico do escote vem com o nome de quem alterou, mais recente primeiro', async () => {
@@ -228,7 +271,8 @@ test('migração da Fase 2 tira o escote fixo e deixa 0 a 100 com padrão 40/100
 });
 
 test('banco: recepção não tem escote', async () => {
-  preparar(vinculo('recepcao', 'ativo'));
+  preparar();
+  respostasRpc.push({ data: null, error: { message: 'BF_PERFIL_SEM_ESCOTE' } });
   await assert.rejects(parte5.alterarEscote(dono, 'v9', 10), (e) => e.codigo === 'sem_escote');
 });
 
@@ -260,6 +304,14 @@ test('banco: barbearia vem no formato do contrato (HH:MM e criada_em)', async ()
   assert.equal(b.hora_fechamento, '19:00');
   assert.equal(b.criada_em, '2026-11-08T10:00:00Z');
   assert.equal(consultas[0].filtros.id, 'b-minha');
+});
+
+test('rota: equipe pode consultar os dados da barbearia, mas só dono pode alterar', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const rota = fs.readFileSync(path.join(__dirname, '../src/rotas/barbearia.js'), 'utf8');
+  assert.match(rota, /router\.get\('\/', exigirPerfil\('dono', 'parceiro', 'recepcao'\)/);
+  assert.match(rota, /router\.use\(exigirPerfil\('dono'\)\)[\s\S]*router\.patch\('\//);
 });
 
 test('banco: novo código tenta de novo se o código sorteado já existir', async () => {

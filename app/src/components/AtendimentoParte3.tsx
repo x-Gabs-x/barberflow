@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import Botao from './Botao';
 import Card from './Card';
 import Campo from './Campo';
@@ -18,9 +20,30 @@ import { Atendimento, Cliente, Pessoa, EditarAtendimento, Perfil, Produto, Produ
 import { digitos, formatarCpf, formatarTelefone } from '../utils/formatacao';
 
 type Arquivo = { nome: string; tamanho: number; tipo: string; arquivo: Blob };
+const PRAZO_SELECAO_CLIENTE_MS = 5 * 60 * 1000;
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function bytesDaBase64(base64: string) {
+  const conteudo = base64.replace(/=+$/, '');
+  const bytes = new Uint8Array(Math.floor(conteudo.length * 3 / 4));
+  let buffer = 0;
+  let bits = 0;
+  let indiceByte = 0;
+  for (const caractere of conteudo) {
+    const valor = BASE64.indexOf(caractere);
+    if (valor < 0) throw new Error('A câmera retornou uma imagem inválida.');
+    buffer = (buffer << 6) | valor;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[indiceByte++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return bytes.slice(0, indiceByte);
+}
 
 export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, restaurar } = useLocalSearchParams<{ id?: string; restaurar?: string }>();
   const router = useRouter();
   const [atendimento, setAtendimento] = useState<Atendimento | null>(null);
   const [servicos, setServicos] = useState<Servico[]>([]);
@@ -49,6 +72,8 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const [demonstracao, setDemonstracao] = useState(false);
   const [requerLogin, setRequerLogin] = useState(false);
   const [tentativa, setTentativa] = useState(0);
+  const [agoraPrazo, setAgoraPrazo] = useState(Date.now());
+  const [tentativaExpiracaoPrazo, setTentativaExpiracaoPrazo] = useState(0);
   const [escopoLocal, setEscopoLocal] = useState<Awaited<ReturnType<typeof escopoRascunho>>>(null);
   const [recuperacao, setRecuperacao] = useState<Rascunho | null>(null);
   const [erroRascunho, setErroRascunho] = useState('');
@@ -62,6 +87,8 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const camposIncertos = useRef({ servicos: false, produtos: false });
   const encerramentoPendente = useRef(false);
   const uploadPendente = useRef(false);
+  const expiracaoPrazoTentada = useRef<string | null>(null);
+  const recuperacaoAutomaticaTentada = useRef<string | null>(null);
 
   const registrado = atendimento?.status === 'registrado';
   const corrigindo = registrado && editandoRegistrado;
@@ -86,6 +113,20 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const buscaAtual = resultadoBusca?.consulta === consultaCliente ? resultadoBusca : null;
   const buscandoClientes = consultaCliente.length >= 2 && !buscaAtual;
   const buscaSemResultados = consultaCliente.length >= 2 && !!buscaAtual && !buscaAtual.erro && !buscaAtual.clientes.length;
+  const podeContarPrazo = Platform.OS !== 'web' && perfil === 'parceiro' &&
+    atendimento?.status === 'em_andamento' && !cliente;
+  const segundosPrazo = podeContarPrazo && atendimento
+    ? Math.max(0, Math.ceil((Date.parse(atendimento.inicio) + PRAZO_SELECAO_CLIENTE_MS - agoraPrazo) / 1000))
+    : null;
+  const prazoEsgotado = segundosPrazo === 0;
+  const textoPrazo = segundosPrazo === null ? '' :
+    `${Math.floor(segundosPrazo / 60).toString().padStart(2, '0')}:${(segundosPrazo % 60).toString().padStart(2, '0')}`;
+
+  useEffect(() => {
+    if (!podeContarPrazo) return;
+    const intervalo = setInterval(() => setAgoraPrazo(Date.now()), 1000);
+    return () => clearInterval(intervalo);
+  }, [podeContarPrazo]);
 
   const exibirErro = useCallback((erroApi: unknown, contexto?: string) => {
     setErro(contexto ? `${contexto}: ${mensagemErro(erroApi)}` : mensagemErro(erroApi));
@@ -119,6 +160,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   useFocusEffect(useCallback(() => {
     let ativo = true;
     versaoTela.current += 1;
+    recuperacaoAutomaticaTentada.current = null;
     setCarregando(true);
     escopoAtivo.current = null;
     setEscopoLocal(null);
@@ -177,7 +219,29 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       }
       setDemonstracao(!!dados.demonstracao);
       if (dados.em_andamento) {
-        await abrirConfirmado(dados.em_andamento);
+        const emAndamento = dados.em_andamento;
+        const inicioMs = Date.parse(emAndamento.inicio);
+        const prazoVencido = Platform.OS !== 'web' && perfil === 'parceiro' && !id &&
+          !emAndamento.cliente && Number.isFinite(inicioMs) && Date.now() - inicioMs >= PRAZO_SELECAO_CLIENTE_MS;
+        if (prazoVencido) {
+          if (identidade?.vigente() && pertenceAoEscopo(identidade, emAndamento)) {
+            const rascunho = await rascunhos.ler(identidade);
+            if (rascunho && corresponde(rascunho, emAndamento) && rascunho.campos.cliente?.id) {
+              const atualizado = await parte3Api.salvar(emAndamento.id, { cliente_id: rascunho.campos.cliente.id });
+              await abrirConfirmado(atualizado);
+              return;
+            }
+          }
+          const resultado = await parte3Api.expirarSemCliente(emAndamento.id);
+          if (resultado.excluido) {
+            const novo = await parte3Api.iniciar();
+            await abrirConfirmado(novo);
+            return;
+          }
+          await abrirConfirmado(await parte3Api.atendimento(emAndamento.id));
+          return;
+        }
+        await abrirConfirmado(emAndamento);
         return;
       }
 
@@ -205,6 +269,76 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; escopoAtivo.current = null; versaoTela.current += 1; };
   }, [exibirErro, id, tentativa]));
+
+  useEffect(() => {
+    if (!prazoEsgotado || !atendimento) {
+      expiracaoPrazoTentada.current = null;
+      return;
+    }
+    if (expiracaoPrazoTentada.current === atendimento.id) return;
+    const alvo = atendimento;
+    expiracaoPrazoTentada.current = alvo.id;
+    let ativo = true;
+    let temporizador: ReturnType<typeof setTimeout> | null = null;
+    const tentarNovamente = () => {
+      expiracaoPrazoTentada.current = null;
+      temporizador = setTimeout(() => {
+        if (ativo) setTentativaExpiracaoPrazo((atual) => atual + 1);
+      }, 2000);
+    };
+    const expirar = async () => {
+      try {
+        const escopo = await escopoRascunho();
+        if (!ativo) return;
+        if (escopo && escopo.vigente() && pertenceAoEscopo(escopo, alvo)) {
+          const rascunho = await rascunhos.ler(escopo);
+          if (!ativo) return;
+          if (rascunho && corresponde(rascunho, alvo) && rascunho.campos.cliente?.id) {
+            const atualizado = await parte3Api.salvar(alvo.id, { cliente_id: rascunho.campos.cliente.id });
+            if (!ativo) return;
+            setAtendimento((atual) => atual?.id === atualizado.id ? { ...atual, cliente: atualizado.cliente } : atual);
+            setCliente(atualizado.cliente);
+            return;
+          }
+        }
+
+        const resultado = await parte3Api.expirarSemCliente(alvo.id);
+        if (!ativo) return;
+        if (resultado.excluido) {
+          if (escopo && escopo.vigente()) {
+            try { await rascunhos.remover(escopo, alvo); }
+            catch { if (ativo) setErroRascunho('O atendimento expirou, mas não foi possível limpar o rascunho local.'); }
+          }
+          if (ativo) router.replace(agendaRota);
+          return;
+        }
+
+        const atual = await parte3Api.atendimento(alvo.id);
+        if (!ativo) return;
+        if (atual.status === 'em_andamento' && atual.cliente) {
+          setAtendimento(atual);
+          setCliente(atual.cliente);
+          setAviso('Cliente confirmado; o atendimento foi preservado.');
+          return;
+        }
+        if (atual.status !== 'em_andamento') {
+          router.replace(agendaRota);
+          return;
+        }
+        tentarNovamente();
+      } catch (falha) {
+        if (ativo) {
+          exibirErro(falha, 'Não foi possível expirar o atendimento');
+          tentarNovamente();
+        }
+      }
+    };
+    void expirar();
+    return () => {
+      ativo = false;
+      if (temporizador) clearTimeout(temporizador);
+    };
+  }, [agendaRota, atendimento, exibirErro, prazoEsgotado, router, tentativaExpiracaoPrazo]);
 
   // Sem debounce: preserva inclusive seleções ainda em trânsito. Não gravar antes
   // da decisão de recuperação nem durante a troca de atendimento/sessão.
@@ -278,6 +412,14 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   }
 
   useEffect(() => {
+    if (restaurar !== '1' || !recuperacao || !atendimento || !escopoLocal || !escopoLocal.vigente() ||
+      escopoAtivo.current !== escopoLocal || carregando || decidindoRascunho ||
+      recuperacaoAutomaticaTentada.current === recuperacao.id) return;
+    recuperacaoAutomaticaTentada.current = recuperacao.id;
+    void decidirRascunho(true);
+  }, [restaurar, recuperacao, atendimento, escopoLocal, carregando, decidindoRascunho]);
+
+  useEffect(() => {
     const consulta = buscaCliente.trim();
     if (!podeEditar || consulta.length < 2) return;
 
@@ -320,6 +462,13 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
     setResultadoBusca(null);
     setErro('');
     setAviso(`Cliente selecionado: ${selecionado.nome_completo}`);
+    if (Platform.OS !== 'web' && perfil === 'parceiro' && atendimento?.status === 'em_andamento') {
+      void parte3Api.salvar(atendimento.id, { cliente_id: selecionado.id })
+        .then((atualizado) => {
+          setAtendimento((anterior) => anterior?.id === atualizado.id ? { ...anterior, cliente: atualizado.cliente } : anterior);
+        })
+        .catch((falha: unknown) => exibirErro(falha, 'Não foi possível sincronizar o cliente; a seleção ficou salva no rascunho local'));
+    }
   }
 
   async function cadastrarCliente() {
@@ -438,6 +587,25 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
     }
   }
 
+  async function selecionarComprovante(uri: string, nome: string, tipo: string, tamanho?: number, arquivoLocal?: Blob | null) {
+    if (salvando || encerramentoPendente.current || uploadPendente.current) return;
+    const versao = versaoTela.current;
+    try {
+      if (tamanho && tamanho > 6 * 1024 * 1024) {
+        setErro('O arquivo deve ter até 6 MB.');
+        return;
+      }
+      const binario = arquivoLocal || await (await fetch(uri)).blob();
+      if (!['image/jpeg', 'image/png', 'application/pdf'].includes(tipo)) {
+        setErro('Selecione um JPG, PNG ou PDF.'); return;
+      }
+      if (binario.size > 6 * 1024 * 1024) { setErro('O arquivo deve ter até 6 MB.'); return; }
+      if (versaoTela.current !== versao || encerramentoPendente.current) return;
+      setArquivo({ nome, tamanho: binario.size, tipo, arquivo: binario });
+      setComprovanteRestaurar(false);
+    } catch (e) { if (versaoTela.current === versao) exibirErro(e, 'Não foi possível preparar o comprovante'); }
+  }
+
   async function escolherArquivo() {
     if (salvando || encerramentoPendente.current || uploadPendente.current) return;
     const versao = versaoTela.current;
@@ -446,25 +614,52 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       const resultado = await DocumentPicker.getDocumentAsync({
         type: ['image/jpeg', 'image/png', 'application/pdf'], copyToCacheDirectory: true, multiple: false,
       });
-      if (resultado.canceled || !resultado.assets.length) return;
+      if (resultado.canceled || !resultado.assets.length || versaoTela.current !== versao) return;
       const escolhido = resultado.assets[0];
       const tipo = escolhido.mimeType === 'image/jpg' ? 'image/jpeg' :
         ['image/jpeg', 'image/png', 'application/pdf'].includes(escolhido.mimeType || '') ? escolhido.mimeType! :
         /\.pdf$/i.test(escolhido.name) ? 'application/pdf' :
         /\.png$/i.test(escolhido.name) ? 'image/png' :
         /\.jpe?g$/i.test(escolhido.name) ? 'image/jpeg' : '';
-      if (!['image/jpeg', 'image/png', 'application/pdf'].includes(tipo)) {
-        setErro('Selecione um JPG, PNG ou PDF.'); return;
+      await selecionarComprovante(escolhido.uri, escolhido.name, tipo, escolhido.size, escolhido.file);
+    } catch (e) { if (versaoTela.current === versao) exibirErro(e, 'Não foi possível abrir os arquivos'); }
+  }
+
+  async function tirarFotoComprovante() {
+    if (salvando || encerramentoPendente.current || uploadPendente.current) return;
+    const versao = versaoTela.current;
+    setErro('');
+    try {
+      const permissao = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permissao.granted) {
+        setErro(permissao.canAskAgain
+          ? 'Permita o acesso à câmera para fotografar o comprovante.'
+          : 'O acesso à câmera está bloqueado. Habilite-o nas configurações do dispositivo.');
+        return;
       }
-      if ((escolhido.size || 0) > 6 * 1024 * 1024) {
-        setErro('O arquivo deve ter até 6 MB.'); return;
+      const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
+      if (resultado.canceled || !resultado.assets.length || versaoTela.current !== versao) return;
+      const foto = resultado.assets[0];
+      const contexto = ImageManipulator.manipulate(foto.uri, { maxWidth: 2048, maxHeight: 2048 });
+      try {
+        const imagem = await contexto.renderAsync();
+        try {
+          const jpeg = await imagem.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+          if (versaoTela.current !== versao || encerramentoPendente.current) return;
+          if (!jpeg.base64) throw new Error('Não foi possível converter a foto para JPEG.');
+          const bytes = bytesDaBase64(jpeg.base64);
+          if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+            throw new Error('A câmera não gerou um JPEG válido. Tente tirar a foto novamente.');
+          }
+          const arquivoJpeg = new Blob([bytes], { type: 'image/jpeg' });
+          await selecionarComprovante(jpeg.uri, `comprovante-${Date.now()}.jpg`, 'image/jpeg', arquivoJpeg.size, arquivoJpeg);
+        } finally {
+          imagem.release();
+        }
+      } finally {
+        contexto.release();
       }
-      const binario = escolhido.file || await (await fetch(escolhido.uri)).blob();
-      if (binario.size > 6 * 1024 * 1024) { setErro('O arquivo deve ter até 6 MB.'); return; }
-      if (versaoTela.current !== versao || encerramentoPendente.current) return;
-      setArquivo({ nome: escolhido.name, tamanho: binario.size, tipo, arquivo: binario });
-      setComprovanteRestaurar(false);
-    } catch (e) { if (versaoTela.current === versao) exibirErro(e, 'Não foi possível abrir o arquivo'); }
+    } catch (e) { if (versaoTela.current === versao) exibirErro(e, 'Não foi possível abrir a câmera'); }
   }
 
   async function enviarArquivo(idAtendimento: string) {
@@ -607,7 +802,11 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
         ? <Botao titulo="Tentar novamente" onPress={() => setTentativa((atual) => atual + 1)} />
         : null}
 
-      {!carregando && atendimento && recuperacao ? <Card>
+      {!carregando && atendimento && recuperacao && restaurar === '1' ? <View style={estilos.recuperandoRascunho}>
+        <ActivityIndicator color={cores.cobalto} />
+        <Text style={estilos.suave}>Recuperando o atendimento e as seleções salvas…</Text>
+      </View> : null}
+      {!carregando && atendimento && recuperacao && restaurar !== '1' ? <Card>
         <Text style={estilos.secao}>Rascunho encontrado neste dispositivo</Text>
         <Text style={estilos.suave}>Há informações não confirmadas deste atendimento. O servidor foi consultado. Você pode continuar o preenchimento ou descartar apenas os dados locais e usar a versão salva no servidor.</Text>
         <Botao titulo={decidindoRascunho ? 'Verificando…' : 'Continuar rascunho'} onPress={() => void decidirRascunho(true)} desabilitado={decidindoRascunho} />
@@ -619,6 +818,13 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
             <View style={estilos.linha}><Text style={estilos.secao}>Dados gerais</Text><Text style={estilos.status}>{statusNome(atendimento.status)}</Text></View>
             <Text style={estilos.suave}>Início: {horaLocal(atendimento.inicio)}  {atendimento.fim ? ` •  Término: ${horaLocal(atendimento.fim)}` : ''}</Text>
             <Text style={estilos.suave}>Profissional: {atendimento.barbeiro.nome_completo}</Text>
+            {segundosPrazo !== null ? <View accessibilityLiveRegion="polite" style={prazoEsgotado ? estilos.prazoExpirado : estilos.prazoCliente}>
+              <Text style={[estilos.prazoRotulo, prazoEsgotado && estilos.prazoExpiradoTexto]}>TEMPO PARA SELECIONAR CLIENTE</Text>
+              <Text style={[estilos.prazoContagem, prazoEsgotado && estilos.prazoExpiradoTexto]}>{textoPrazo}</Text>
+              <Text style={[estilos.prazoDescricao, prazoEsgotado && estilos.prazoExpiradoTexto]}>
+                {prazoEsgotado ? 'Prazo encerrado. Removendo atendimento sem cliente...' : 'Selecione ou cadastre um cliente antes de chegar a zero.'}
+              </Text>
+            </View> : null}
           </Card>
 
           <Card>
@@ -791,6 +997,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
             </View> : null}
             {!corrigindo && (!bloqueado || atendimento.status === 'registrado') ? (
               <>
+                {Platform.OS !== 'web' ? <Botao titulo="Tirar foto do comprovante" variante="secundario" onPress={tirarFotoComprovante} desabilitado={salvando} /> : null}
                 <Botao titulo={arquivo || atendimento.comprovante_anexado ? "Substituir comprovante" : "Selecionar comprovante"} variante="secundario" onPress={escolherArquivo} desabilitado={salvando} />
                 {arquivo ? <View style={estilos.grupo}><Text style={estilos.suave}>Selecionado: {arquivo.nome} ({Math.ceil(arquivo.tamanho / 1024)} KB)</Text><Botao titulo="Remover seleção" variante="secundario" desabilitado={salvando} onPress={() => setArquivo(null)} /></View> : null}
                 {bloqueado && arquivo ? <Botao titulo="Enviar comprovante" onPress={anexarDepois} desabilitado={salvando} /> : null}
@@ -864,6 +1071,13 @@ const estilos = StyleSheet.create({
   formaTexto: { color: cores.textoSuave, fontWeight: '700' }, formaTextoAtiva: { color: cores.branco },
   linha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   status: { backgroundColor: cores.avisoFundo, color: cores.aviso, borderRadius: 8, padding: 7, fontWeight: '600', fontSize: 12, overflow: 'hidden' },
+  prazoCliente: { backgroundColor: cores.avisoFundo, borderRadius: raio.campo, padding: 12, alignItems: 'center', gap: 3 },
+  prazoExpirado: { backgroundColor: cores.erroFundo, borderRadius: raio.campo, padding: 12, alignItems: 'center', gap: 3 },
+  prazoRotulo: { color: cores.aviso, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  prazoContagem: { color: cores.aviso, fontSize: 27, lineHeight: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  prazoDescricao: { color: cores.aviso, textAlign: 'center', fontWeight: '600' },
+  prazoExpiradoTexto: { color: cores.erro },
+  recuperandoRascunho: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, padding: 14 },
   acoes: { gap: 12 },
   erro: { backgroundColor: cores.erroFundo, color: cores.erro, borderRadius: raio.campo, padding: 12 },
   aviso: { backgroundColor: cores.okFundo, color: cores.ok, borderRadius: raio.campo, padding: 12 },

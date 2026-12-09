@@ -3,6 +3,7 @@ const supabase = require('../supabase');
 
 const FUSO_PADRAO = 'America/Sao_Paulo';
 const OFFSET_PADRAO = '-03:00';
+const PRAZO_SELECAO_CLIENTE_MS = 5 * 60 * 1000;
 const campos = 'id,revisao,estabelecimento_id,barbeiro_id,cliente_id,inicio,fim,observacoes,forma_pagamento,pagamentos,nsu,escote_percentual,valor_servicos,valor_produtos,valor_total,valor_recebido,troco,valor_barbeiro,valor_barbearia,status,justificativa_rejeicao,barbeiro:usuario!atendimento_barbeiro_id_fkey(id,nome_completo),cliente:cliente!atendimento_cliente_id_fkey(id,nome_completo,cpf,anonimizado_em),servicos:servico_atendimento(id,servico_id,nome,preco),produtos:produto_atendimento(produto_id,nome,quantidade,preco_unitario),comprovantes:comprovante(id,caminho,criado_em,ativo)';
 
 class FalhaParte3 extends Error {
@@ -149,6 +150,21 @@ async function iniciar(usuario, inicio) {
   conferirBanco(error);
   return obterAtendimento(data, usuario);
 }
+async function expirarAtendimentoSemCliente(usuario, id) {
+  if (usuario.perfil !== 'parceiro') throw falha(403, 'sem_permissao', 'Somente o barbeiro pode expirar o próprio atendimento.');
+  const limite = new Date(Date.now() - PRAZO_SELECAO_CLIENTE_MS).toISOString();
+  const { data, error } = await supabase.from('atendimento').delete()
+    .eq('id', id)
+    .eq('estabelecimento_id', usuario.estabelecimento_id)
+    .eq('barbeiro_id', usuario.id)
+    .eq('status', 'em_andamento')
+    .is('cliente_id', null)
+    .lt('inicio', limite)
+    .select('id')
+    .maybeSingle();
+  conferirBanco(error);
+  return { excluido: !!data };
+}
 async function salvar(usuario, id, body, encerrar = false) {
   let atendimentoQuery = supabase.from('atendimento')
     .select('barbeiro_id')
@@ -215,4 +231,4 @@ function responderFalha(res, erro) {
   console.error('Parte 3 / erro inesperado:', erro);
   return res.status(500).json({ erro: 'erro_interno', mensagem: 'Não foi possível completar esta operação.' });
 }
-module.exports = { conferirBanco, falha, listarDia, dataLocalAgora, obterEmAndamento, obterAtendimento, iniciar, salvar, comprovante, responderFalha, serializar };
+module.exports = { conferirBanco, falha, listarDia, dataLocalAgora, obterEmAndamento, obterAtendimento, iniciar, expirarAtendimentoSemCliente, salvar, comprovante, responderFalha, serializar };

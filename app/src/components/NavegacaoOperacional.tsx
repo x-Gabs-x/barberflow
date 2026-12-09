@@ -10,8 +10,12 @@ import { api } from '../api/cliente';
 import { dataLocal, MembroEquipe, mensagemErro } from '../api/parte3';
 import { cores, raio } from '../theme';
 import { rotaDoPerfil, useSessao } from '../context/SessaoContext';
+import { formatarTelefone } from '../utils/formatacao';
 
 type Perfil = 'dono' | 'parceiro' | 'recepcao';
+type ResumoBarbearia = { nome: string; telefone: string | null; hora_abertura: string; hora_fechamento: string };
+const VERDE_MENTA = '#6EE7B7';
+const VERMELHO_RUBI = '#E11D48';
 const DURACAO_NOTIFICACAO = 5 * 60 * 1000;
 const ICONES_ABAS: Partial<Record<string, SymbolViewProps['name']>> = {
   agenda: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' },
@@ -73,6 +77,43 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const [sinoAberto, setSinoAberto] = useState(false);
   const [recentesFechadas, setRecentesFechadas] = useState<ReadonlySet<string>>(() => new Set());
   const [agora, setAgora] = useState(0);
+  const [barbearia, setBarbearia] = useState<ResumoBarbearia | null>(null);
+  const [erroBarbearia, setErroBarbearia] = useState('');
+  const [estadoCopiarTelefone, setEstadoCopiarTelefone] = useState<'copiado' | 'erro' | null>(null);
+
+  useEffect(() => {
+    if (!layoutWeb) return;
+    let ativo = true;
+    api.get<ResumoBarbearia>('/barbearia')
+      .then((dados) => {
+        if (!ativo) return;
+        setBarbearia(dados);
+        setErroBarbearia('');
+        setEstadoCopiarTelefone(null);
+      })
+      .catch((falha: unknown) => {
+        if (!ativo) return;
+        setBarbearia(null);
+        setErroBarbearia(mensagemErro(falha));
+      });
+    return () => { ativo = false; };
+  }, [layoutWeb, pathname]);
+
+  async function copiarTelefone() {
+    if (!barbearia?.telefone) return;
+    try {
+      await navigator.clipboard.writeText(barbearia.telefone);
+      setEstadoCopiarTelefone('copiado');
+    } catch {
+      setEstadoCopiarTelefone('erro');
+    }
+  }
+
+  const horarioAgora = new Date(agora || Date.now());
+  const minutosAgora = horarioAgora.getHours() * 60 + horarioAgora.getMinutes();
+  const minutosAbertura = barbearia ? Number(barbearia.hora_abertura.slice(0, 2)) * 60 + Number(barbearia.hora_abertura.slice(3, 5)) : 0;
+  const minutosFechamento = barbearia ? Number(barbearia.hora_fechamento.slice(0, 2)) * 60 + Number(barbearia.hora_fechamento.slice(3, 5)) : 0;
+  const barbeariaAberta = Boolean(barbearia && minutosAgora >= minutosAbertura && minutosAgora < minutosFechamento);
 
   useEffect(() => {
     let ativo = true;
@@ -232,6 +273,42 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
               <Text style={estilos.nomeBarbearia}>BARBERFLOW</Text>
               <Text style={estilos.subtituloMarca}>GESTÃO OPERACIONAL</Text>
             </View>
+          </View>
+          <View style={estilos.resumoBarbeariaMenu}>
+            <Text style={estilos.rotuloBarbeariaMenu}>SUA BARBEARIA</Text>
+            {barbearia ? (
+              <>
+                <Text numberOfLines={2} style={estilos.nomeEstabelecimentoMenu}>{barbearia.nome}</Text>
+                <View style={estilos.contatoBarbeariaMenu}>
+                  <SymbolView name={{ ios: 'phone', android: 'call', web: 'call' }} size={14} tintColor="#B7C3D2" aria-hidden />
+                  <Text numberOfLines={1} style={[estilos.textoMenu, estilos.dadoBarbeariaMenu]}>{barbearia.telefone ? formatarTelefone(barbearia.telefone) : 'Contato não informado'}</Text>
+                  {barbearia.telefone ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Copiar número de telefone"
+                      accessibilityHint="Copia o número da barbearia para a área de transferência"
+                      onPress={() => { void copiarTelefone(); }}
+                      style={estilos.botaoCopiarTelefone}
+                    >
+                      <SymbolView name={{ ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' }} size={14} tintColor={cores.branco} aria-hidden />
+                    </Pressable>
+                  ) : null}
+                </View>
+                {estadoCopiarTelefone ? (
+                  <Text accessibilityLiveRegion="polite" style={estadoCopiarTelefone === 'copiado' ? estilos.telefoneCopiado : estilos.telefoneErro}>
+                    {estadoCopiarTelefone === 'copiado' ? 'Número copiado' : 'Não foi possível copiar'}
+                  </Text>
+                ) : null}
+                <Text style={[estilos.horarioBarbeariaMenu, { color: barbeariaAberta ? VERDE_MENTA : VERMELHO_RUBI }]}>
+                  {barbearia.hora_abertura}–{barbearia.hora_fechamento}
+                </Text>
+                <Text style={[estilos.statusBarbeariaMenu, { color: barbeariaAberta ? VERDE_MENTA : VERMELHO_RUBI }]}>
+                  {barbeariaAberta ? 'Aberta agora' : 'Fora do horário'}
+                </Text>
+              </>
+            ) : (
+              <Text style={estilos.dadoBarbeariaMenu}>{erroBarbearia || 'Carregando dados...'}</Text>
+            )}
           </View>
           <View style={estilos.itensMenu}>
             {navegacaoPorPerfil.map((item) => {
@@ -439,11 +516,21 @@ const estilos = StyleSheet.create({
   barraAbas: { backgroundColor: cores.marinho, borderTopColor: '#2C3747', flexShrink: 0, paddingTop: 4 },
   telaWeb: { flexDirection: 'row', backgroundColor: '#E9EEF5', minHeight: '100vh' as any },
   menuLateral: { width: 252, flexShrink: 0, backgroundColor: cores.marinho, paddingTop: 28, paddingHorizontal: 18, paddingBottom: 18, minHeight: '100vh' as any, flexDirection: 'column' },
-  marcaMenu: { flexDirection: 'row', alignItems: 'center', gap: 11, marginHorizontal: 4, marginBottom: 34 },
+  marcaMenu: { flexDirection: 'row', alignItems: 'center', gap: 11, marginHorizontal: 4, marginBottom: 22 },
   seloMarca: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.cobalto },
   seloMarcaTexto: { color: cores.branco, fontSize: 15, fontWeight: '900', letterSpacing: 0.3 },
   nomeBarbearia: { color: cores.branco, fontSize: 17, fontWeight: '900', letterSpacing: 0.6, fontFamily: 'Roboto Condensed' },
   subtituloMarca: { color: '#8793A4', fontSize: 9, fontWeight: '700', letterSpacing: 1.15, marginTop: 3 },
+  resumoBarbeariaMenu: { marginBottom: 22, padding: 13, borderRadius: 12, backgroundColor: '#1B2737', borderWidth: 1, borderColor: '#2C3747', gap: 5 },
+  rotuloBarbeariaMenu: { color: '#8793A4', fontSize: 9, fontWeight: '700', letterSpacing: 1 },
+  nomeEstabelecimentoMenu: { color: cores.branco, fontSize: 15, fontWeight: '800', lineHeight: 18, fontFamily: 'Roboto Condensed', letterSpacing: 0.4 },
+  contatoBarbeariaMenu: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dadoBarbeariaMenu: { flex: 1, flexShrink: 1, color: '#D4DCE7' },
+  botaoCopiarTelefone: { width: 28, height: 28, marginLeft: 'auto', borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#26364D' },
+  telefoneCopiado: { color: VERDE_MENTA, fontSize: 10, fontWeight: '600' },
+  telefoneErro: { color: VERMELHO_RUBI, fontSize: 10, fontWeight: '600' },
+  horarioBarbeariaMenu: { marginTop: 2, fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
+  statusBarbeariaMenu: { fontSize: 10, fontWeight: '700' },
   itensMenu: { gap: 8 },
   itemMenu: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 13, borderRadius: 11, borderLeftWidth: 3, borderLeftColor: 'transparent' },
   itemMenuConteudo: { flexDirection: 'row', alignItems: 'center', gap: 12 },

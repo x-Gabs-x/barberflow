@@ -6,6 +6,7 @@ const { conferirPagamentos } = require('./pagamentos');
 const { produtosAtendimento, valorRecebido } = require('../validar-dados');
 const centavos = (valor) => Math.round(valor * 100);
 const reais = (valor) => valor / 100;
+const PRAZO_SELECAO_CLIENTE_MS = 5 * 60 * 1000;
 const clientes = [{ id: 'c3', cpf: '52998224725', nome_completo: 'Renato Barros', telefone: '83900000000' }];
 const atendimentos = [];
 const hashesComprovantes = new Map();
@@ -60,6 +61,14 @@ function iniciar(req, inicio) {
     escote_percentual: null, valor_barbeiro: 0, valor_barbearia: 0, status: 'em_andamento' };
   atendimentos.push(a);
   return clonar(a);
+}
+function expirarSemCliente(req, id, agora = Date.now()) {
+  const a = obter(id, req);
+  if (a.status !== 'em_andamento' || a.cliente || Date.parse(a.inicio) > agora - PRAZO_SELECAO_CLIENTE_MS) return false;
+  const indice = atendimentos.findIndex((item) => item.id === id);
+  if (indice < 0) return false;
+  atendimentos.splice(indice, 1);
+  return true;
 }
 function salvar(req, id, body, encerrar = false) {
   const original = obter(id, req);
@@ -233,4 +242,4 @@ function definirStatus(id, status) {
   a.revisao = crypto.randomUUID();
   return clonar(a);
 }
-module.exports = { recepcaoEditar, ativo, listar, definirStatus, emAndamento: (req) => clonar(atendimentos.find((a) => a.status === 'em_andamento' && (!req || a.barbeiro.id === identificador(req))) || null), iniciar, salvar, obter: (req, id) => clonar(obter(id, req)), comprovante, listarClientes, cadastrarCliente, obterClienteAtivo, anonimizarCliente };
+module.exports = { recepcaoEditar, ativo, listar, definirStatus, emAndamento: (req) => clonar(atendimentos.find((a) => a.status === 'em_andamento' && (!req || a.barbeiro.id === identificador(req))) || null), iniciar, expirarSemCliente, salvar, obter: (req, id) => clonar(obter(id, req)), comprovante, listarClientes, cadastrarCliente, obterClienteAtivo, anonimizarCliente };

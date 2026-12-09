@@ -68,6 +68,7 @@ export const parte3Api = {
   agenda: (dia?: string) => api.get<AgendaDia>(`/agenda${dia ? `?data=${encodeURIComponent(dia)}` : ''}`),
   atendimento: (id: string) => api.get<Atendimento>(`/atendimentos/${encodeURIComponent(id)}`),
   iniciar: () => api.post<Atendimento>('/atendimentos/iniciar', {}),
+  expirarSemCliente: (id: string) => api.delete<{ excluido: boolean }>(`/atendimentos/${encodeURIComponent(id)}/expirar-sem-cliente`),
   salvar: (id: string, dados: EditarAtendimento) => api.patch<Atendimento>(`/atendimentos/${encodeURIComponent(id)}`, dados),
   encerrar: (id: string, dados: EditarAtendimento) => api.post<Atendimento>(`/atendimentos/${encodeURIComponent(id)}/encerrar`, dados),
   servicos: () => api.get<Servico[]>('/servicos'),
