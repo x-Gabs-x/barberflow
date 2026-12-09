@@ -203,7 +203,7 @@ function loginCom(usuarioBanco) {
     },
   };
   const isolado = { auth: { signInWithPassword: async () => ({
-    data: { user: { id: usuarioBanco.id }, session: { access_token: 'jwt' } }, error: null,
+    data: { user: { id: usuarioBanco.id }, session: { access_token: 'jwt', refresh_token: 'refresh' } }, error: null,
   }) } };
   const res = {
     statusCode: 200,

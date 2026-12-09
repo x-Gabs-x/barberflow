@@ -306,12 +306,15 @@ test('banco: barbearia vem no formato do contrato (HH:MM e criada_em)', async ()
   assert.equal(consultas[0].filtros.id, 'b-minha');
 });
 
-test('rota: equipe pode consultar os dados da barbearia, mas só dono pode alterar', () => {
+test('rota: equipe pode consultar os dados da barbearia antes da restrição de edição ao dono', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const rota = fs.readFileSync(path.join(__dirname, '../src/rotas/barbearia.js'), 'utf8');
   assert.match(rota, /router\.get\('\/', exigirPerfil\('dono', 'parceiro', 'recepcao'\)/);
-  assert.match(rota, /router\.use\(exigirPerfil\('dono'\)\)[\s\S]*router\.patch\('\//);
+  const consulta = rota.indexOf("router.get('/',");
+  const restricaoDeEdicao = rota.indexOf("router.use(exigirPerfil('dono'))");
+  assert.ok(consulta !== -1 && restricaoDeEdicao > consulta);
+  assert.match(rota, /router\.patch\('\//);
 });
 
 test('banco: novo código tenta de novo se o código sorteado já existir', async () => {

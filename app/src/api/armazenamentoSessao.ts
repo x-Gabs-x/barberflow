@@ -16,7 +16,9 @@ export async function lerSessao(): Promise<SessaoLida | null> {
     const dados = JSON.parse(valor);
     if (dados && typeof dados.token === 'string' && dados.token && typeof dados.barbearia === 'string' && dados.barbearia) {
       return { token: dados.token, barbearia: dados.barbearia,
-        perfil: perfilValido(dados.perfil) ? dados.perfil : undefined, trocarSenha: dados.trocarSenha === true };
+        ...(typeof dados.refreshToken === 'string' && dados.refreshToken ? { refreshToken: dados.refreshToken } : {}),
+        ...(perfilValido(dados.perfil) ? { perfil: dados.perfil } : {}),
+        trocarSenha: dados.trocarSenha === true };
     }
   } catch { /* recuperação remove dados corrompidos */ }
   return null;

@@ -23,8 +23,6 @@ const edicaoBarbearia = z
     { message: 'O fechamento deve ser depois da abertura', path: ['hora_fechamento'] }
   );
 
-router.use(exigirPerfil('dono'));
-
 const { responder } = parte5;
 
 router.get('/', exigirPerfil('dono', 'parceiro', 'recepcao'), responder((req) => parte5.obterBarbearia(req.usuario)));

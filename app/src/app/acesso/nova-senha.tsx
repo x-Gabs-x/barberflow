@@ -32,11 +32,11 @@ export default function NovaSenha() {
     setCarregando(true);
     const vigente = capturarSessaoAtual();
     try {
-      const resposta = await api.patch<{ token: string; perfil: Perfil; estabelecimento_id: string }>('/me/senha', {
+      const resposta = await api.patch<{ token: string; refresh_token: string; perfil: Perfil; estabelecimento_id: string }>('/me/senha', {
         senha_atual: atual, nova_senha: nova,
       });
       if (!vigente()) return;
-      await sessao.entrar(resposta.token, resposta.estabelecimento_id, resposta.perfil, false);
+      await sessao.entrar(resposta.token, resposta.estabelecimento_id, resposta.perfil, false, resposta.refresh_token);
       setAtual(''); setNova(''); setConfirmacao('');
     } catch (e) {
       setCampos(errosPorCampo(e));

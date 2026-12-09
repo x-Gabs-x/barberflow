@@ -1,29 +1,42 @@
 # BarberFlow
 
-Aplicação para apoiar a gestão de barbearias, com recursos para organizar atendimentos e rotinas administrativas.
+Sistema de gestão operacional para barbearias. A equipe registra atendimentos e pagamentos; a recepção confere os registros; e o dono acompanha os repasses e fecha o caixa do dia. O BarberFlow calcula os totais pela API e mantém os preços e percentuais aplicados em cada atendimento para preservar o histórico.
 
-## Visão geral
+O aplicativo tem versões Web e mobile. A experiência é voltada à equipe da barbearia: clientes não fazem agendamentos pelo sistema e pagamentos não são processados pelo BarberFlow.
 
-O BarberFlow organiza o trabalho da equipe da barbearia, do registro dos atendimentos à conferência dos pagamentos e ao fechamento diário. A aplicação calcula os valores e repasses com base nos serviços e nas regras cadastradas pela barbearia. Ela não processa pagamentos nem oferece agendamento direto para clientes.
+## Funcionalidades
+
+- **Atendimentos:** dono e barbeiro registram cliente, serviços e produtos extras em uma única venda, com total calculado pela API. Os preços são gravados no atendimento, sem alterar vendas antigas quando o catálogo muda.
+- **Produtos e serviços:** o dono cadastra nomes, preços e situação ativa. Não há controle de estoque. Nomes de serviços e produtos não podem se repetir na mesma barbearia, ignorando maiúsculas/minúsculas e espaços no início ou no fim.
+- **Clientes:** busca e cadastro durante o atendimento. O dono pode anonimizar dados pessoais; os registros financeiros e atendimentos antigos são mantidos.
+- **Pagamento e comprovante:** suporta dinheiro, Pix, cartão e pagamentos divididos. Para dinheiro, informa-se o valor recebido e a API calcula o troco. No atendimento e na correção da recepção, é possível fotografar ou selecionar um comprovante JPG, PNG ou PDF.
+- **Agenda e horário:** exibe os atendimentos e respeita o horário de funcionamento ao iniciar um atendimento. No mobile do barbeiro, um atendimento sem cliente tem cinco minutos para a seleção; se o prazo vencer, a API verifica as condições antes de removê-lo.
+- **Escote e fechamento:** o dono configura o escote de serviços de cada profissional, inclusive o próprio; mudanças são registradas no histórico e valem para novos atendimentos. Para produtos, a parte do vendedor é fixa: 40% para parceiro e 50% quando o dono vende. O fechamento apresenta valores da barbearia e de cada profissional, formas de pagamento, troco e saldo em dinheiro.
+- **Equipe e acesso:** o dono aprova pedidos de entrada, gerencia a equipe e pode redefinir a senha de barbeiro ou recepção com uma senha temporária válida por 24 horas e troca obrigatória no próximo acesso.
+- **Sessão e rascunho:** a sessão e o rascunho do atendimento podem ser retomados após fechar ou recarregar o app. O access token é renovado pela API enquanto a sessão for válida. No mobile, as credenciais ficam no SecureStore; na Web, no armazenamento local do navegador.
 
 ### Perfis de usuário
 
-- **Dono:** administra a barbearia, os serviços e a equipe; aprova pedidos de entrada e revisa o fechamento do dia. Também pode registrar atendimentos.
-- **Barbeiro parceiro:** registra atendimentos, informa os serviços e a forma de pagamento, anexa comprovantes e acompanha sua agenda e seus repasses.
-- **Recepção:** confere os atendimentos do dia, corrige informações e valida ou rejeita registros, com justificativa.
+- **Dono:** configura os dados e horários da barbearia, gerencia serviços, produtos e equipe, define escotes, registra atendimentos, anonimiza clientes e confirma ou devolve fechamentos.
+- **Barbeiro parceiro:** acompanha a própria agenda e os repasses, registra atendimentos, seleciona clientes, informa serviços e produtos e anexa comprovantes.
+- **Recepção:** consulta os atendimentos, corrige registros pendentes, anexa comprovantes pela câmera ou por arquivo e valida ou rejeita atendimentos com justificativa.
 
-### Fluxo principal
+### Fluxo de atendimento e fechamento
 
-1. O barbeiro ou o dono registra um atendimento com cliente, serviços, forma de pagamento e comprovante.
-2. A recepção confere o registro e o valida ou rejeita; atendimentos rejeitados podem ser corrigidos.
-3. O dono revisa o fechamento diário e o confirma ou devolve à recepção para correções.
-4. O sistema calcula os repasses a partir dos atendimentos e dos valores registrados.
+1. O dono ou barbeiro inicia um atendimento e registra cliente, serviços, produtos e pagamento. O aplicativo pode manter um rascunho local para recuperação.
+2. O atendimento é encaminhado à recepção, que confere os dados e o comprovante, e valida ou rejeita o registro. Um registro rejeitado pode ser corrigido.
+3. O dono revisa o fechamento diário, com totais por forma de pagamento e profissional, participação da barbearia, troco e saldo em dinheiro; depois confirma ou devolve para correção.
+
+## Escopo atual
+
+O BarberFlow não oferece agendamento feito pelo cliente, processamento de pagamentos, controle de estoque ou redefinição da senha do dono por e-mail.
 
 ## Componentes
 
 - `app/`: aplicativo web e mobile desenvolvido com Expo, React Native e TypeScript.
 - `api/`: serviço backend desenvolvido com Node.js e Express.
 - `Supabase`: PostgreSQL para os dados, Auth para autenticação e Storage para os comprovantes.
+- `api/sql/`: scripts SQL das fases do projeto, incluindo tabelas, políticas e funções usadas pela API. O projeto Supabase precisa estar configurado com o esquema correspondente antes de executar a aplicação.
 
 ## Requisitos
 
@@ -95,11 +108,24 @@ Troque `192.168.1.10` pelo IPv4 real do computador e confirme que o firewall per
 
 ### Testes da API
 
-Para executar a suíte de testes do backend, use outro terminal:
+Para executar os testes da API que não dependem de serviços externos:
 
 ```powershell
 cd .\api
+node --test test\*.test.js
+```
+
+`npm test` executa também um teste de integração com PostgreSQL em Docker; para ele, o Docker Desktop precisa estar instalado e em execução.
+
+### Testes do aplicativo
+
+Em outro terminal:
+
+```powershell
+cd .\app
 npm test
+npx tsc --noEmit
+npm run lint
 ```
 
 ## Segurança

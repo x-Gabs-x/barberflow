@@ -47,8 +47,9 @@ function criarTrocarSenha(banco, criarAuth = criarClienteAuthIsolado) {
 
       const nova = await criarAuth().auth.signInWithPassword({ email: usuario.email, password: req.body.nova_senha });
       tokenNovo = nova.data?.session?.access_token;
+      const refreshTokenNovo = nova.data?.session?.refresh_token;
       const sessaoId = idSessao(tokenNovo);
-      if (nova.error || nova.data?.user?.id !== usuario.id || !sessaoId) throw new Error('auth_session_failed');
+      if (nova.error || nova.data?.user?.id !== usuario.id || !refreshTokenNovo || !sessaoId) throw new Error('auth_session_failed');
 
       // Mantém exatamente a sessão que será devolvida. Não confundir logout local com revogação.
       const revogacao = await banco.auth.admin.signOut(tokenNovo, 'others');
@@ -59,7 +60,7 @@ function criarTrocarSenha(banco, criarAuth = criarClienteAuthIsolado) {
         p_usuario: usuario.id, p_operacao: operacao, p_sessao: sessaoId,
       });
       confirmado = true;
-      return res.json({ token: tokenNovo, trocar_senha: false, perfil: req.usuario.perfil,
+      return res.json({ token: tokenNovo, refresh_token: refreshTokenNovo, trocar_senha: false, perfil: req.usuario.perfil,
         estabelecimento_id: req.usuario.estabelecimento_id });
     } catch (erro) {
       if (operacao) {

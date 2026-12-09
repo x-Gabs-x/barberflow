@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const carregar = require('./carregar-ts.cjs');
 const { criarGerenciadorSessao, destinoSessao } = carregar('src/api/sessao-modelo.ts');
-const salva = { token: 'token-de-teste', barbearia: 'b2', perfil: 'parceiro', trocarSenha: false };
+const salva = { token: 'token-de-teste', refreshToken: 'refresh-de-teste', barbearia: 'b2', perfil: 'parceiro', trocarSenha: false };
 const adiar = () => { let resolver; const promessa = new Promise(r => { resolver = r; }); return { promessa, resolver }; };
 const tick = () => new Promise(r => setImmediate(r));
 function ambiente(verificar = async () => ({ perfil: 'parceiro', trocar_senha: false, estabelecimento_id: 'b2' })) {
@@ -22,6 +22,18 @@ for (const perfil of ['dono','parceiro','recepcao']) {
 test('troca obrigatória vem da API mesmo com flag falsa em disco', async () => {
   const a = ambiente(async () => ({ perfil: 'parceiro', trocar_senha: true })); await a.g.recuperar();
   assert.equal(destinoSessao(a.estado()), '/acesso/nova-senha'); assert.equal(a.disco().trocarSenha, true);
+});
+test('tokens renovados durante a recuperação também substituem o token expirado em disco', async () => {
+  let a;
+  a = ambiente(async () => {
+    await a.g.atualizarTokens(salva.token, 'token-renovado', 'refresh-renovado');
+    return { perfil: 'parceiro', trocar_senha: false, estabelecimento_id: 'b2' };
+  });
+  await a.g.recuperar();
+  assert.equal(a.estado().situacao, 'autenticada');
+  assert.equal(a.disco().token, 'token-renovado');
+  assert.equal(a.disco().refreshToken, 'refresh-renovado');
+  assert.equal(a.memoria().token, 'token-renovado');
 });
 test('logout remove memória e disco e bloqueia destino operacional', async () => {
   const a = ambiente(); await a.g.recuperar(); await a.g.sair();
@@ -111,5 +123,78 @@ test('cliente HTTP ignora 401 antigo inclusive ao trocar barbearia com o mesmo t
     await assert.rejects(c.enviarComprovante('a', new Blob([new Uint8Array([137,80,78,71,13,10,26,10])]), 'image/png')); assert.equal(invalida, 2);
     global.fetch = async () => { throw new TypeError('rede'); };
     await assert.rejects(c.api.get('/me')); assert.equal(invalida, 2);
+  } finally { global.fetch = anterior; }
+});
+
+test('401 de rota protegida também sincroniza logout quando o cliente não tem token em memória', async () => {
+  const anterior = global.fetch;
+  try {
+    const c = carregar('src/api/cliente.ts', { 'expo-constants': { default: { expoConfig: {} } } });
+    let invalida = 0;
+    c.registrarSessaoInvalida(() => { invalida++; });
+    global.fetch = async () => new Response(JSON.stringify({ erro: 'sem_login' }), { status: 401 });
+    await assert.rejects(c.api.get('/atendimentos'));
+    assert.equal(invalida, 1);
+    await assert.rejects(c.api.post('/auth/login', { cpf: 'invalido', senha: 'x' }));
+    assert.equal(invalida, 1);
+  } finally { global.fetch = anterior; }
+});
+
+test('cliente HTTP renova uma sessão expirada, persiste novos tokens e repete a chamada', async () => {
+  const anterior = global.fetch;
+  try {
+    const c = carregar('src/api/cliente.ts', { 'expo-constants': { default: { expoConfig: {} } } });
+    const chamadas = [];
+    c.definirSessao({ token: 'token-expirado', refreshToken: 'refresh-antigo', barbearia: 'b1' });
+    c.registrarSessaoAtualizada(async (anteriorToken, token, refreshToken) => {
+      assert.equal(anteriorToken, 'token-expirado');
+      c.definirSessao({ token, refreshToken });
+      return true;
+    });
+    global.fetch = async (url, opcoes) => {
+      chamadas.push({ url: String(url), autorizacao: opcoes.headers.Authorization, body: opcoes.body });
+      if (String(url).endsWith('/auth/refresh')) {
+        return new Response(JSON.stringify({ token: 'token-novo', refresh_token: 'refresh-novo' }), { status: 200 });
+      }
+      if (chamadas.filter((chamada) => !chamada.url.endsWith('/auth/refresh')).length === 1) {
+        return new Response(JSON.stringify({ erro: 'token_invalido' }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ id: 'usuario' }), { status: 200 });
+    };
+    assert.deepEqual(await c.api.get('/me'), { id: 'usuario' });
+    assert.equal(chamadas.length, 3);
+    assert.equal(chamadas[1].body, JSON.stringify({ refresh_token: 'refresh-antigo' }));
+    assert.equal(chamadas[2].autorizacao, 'Bearer token-novo');
+  } finally { global.fetch = anterior; }
+});
+
+test('chamadas simultâneas compartilham uma única renovação de sessão', async () => {
+  const anterior = global.fetch;
+  try {
+    const c = carregar('src/api/cliente.ts', { 'expo-constants': { default: { expoConfig: {} } } });
+    const espera = adiar();
+    const tentativas = new Map();
+    let renovacoes = 0;
+    c.definirSessao({ token: 'token-expirado', refreshToken: 'refresh-antigo', barbearia: 'b1' });
+    global.fetch = async (url) => {
+      const endereco = String(url);
+      if (endereco.endsWith('/auth/refresh')) {
+        renovacoes++;
+        await espera.promessa;
+        return new Response(JSON.stringify({ token: 'token-novo', refresh_token: 'refresh-novo' }), { status: 200 });
+      }
+      const numero = (tentativas.get(endereco) || 0) + 1;
+      tentativas.set(endereco, numero);
+      return numero === 1
+        ? new Response(JSON.stringify({ erro: 'token_invalido' }), { status: 401 })
+        : new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const primeira = c.api.get('/me/primeiro');
+    const segunda = c.api.get('/me/segundo');
+    await tick();
+    assert.equal(renovacoes, 1);
+    espera.resolver();
+    assert.deepEqual(await Promise.all([primeira, segunda]), [{ ok: true }, { ok: true }]);
+    assert.equal(renovacoes, 1);
   } finally { global.fetch = anterior; }
 });

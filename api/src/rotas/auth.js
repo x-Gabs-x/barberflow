@@ -2,6 +2,7 @@ const express = require('express');
 const supabase = require('../supabase');
 const { criarCadastroDono } = require('../servicos/cadastrar-dono');
 const { criarAutenticarLogin } = require('../servicos/autenticar-login');
+const { criarRenovarSessao } = require('../servicos/renovar-sessao');
 const { criarCadastrarEquipe } = require('../servicos/cadastrar-equipe');
 const {
   z, cpf, texto, telefone, email, senha,
@@ -15,6 +16,10 @@ const dadosLogin = z
     senha: z.string().min(1, 'Informe a senha').max(72, 'Senha muito longa'),
   })
   .strict();
+
+const dadosRenovacao = z.object({
+  refresh_token: z.string().min(1).max(4096),
+}).strict();
 
 const dadosCadastroDono = z
   .object({
@@ -49,6 +54,7 @@ const dadosCadastroEquipe = z
   .strict();
 
 router.post('/login', validar(dadosLogin), criarAutenticarLogin(supabase));
+router.post('/refresh', validar(dadosRenovacao), criarRenovarSessao());
 
 router.post('/cadastro/dono', validar(dadosCadastroDono), criarCadastroDono(supabase));
 

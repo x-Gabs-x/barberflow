@@ -52,7 +52,11 @@ Erros:
 
 ## `POST /auth/login`
 
-A resposta passa a ter sempre o campo `trocar_senha` (`true` ou `false`). O app vai para `/acesso/nova-senha` quando ele é `true`.
+A resposta inclui `token` e `refresh_token` para manter a sessão válida, além do campo `trocar_senha` (`true` ou `false`). O app vai para `/acesso/nova-senha` quando ele é `true`.
+
+## Renovação da sessão
+
+O app envia `POST /auth/refresh` com `{ "refresh_token": "..." }` quando a API rejeita um access token expirado. A resposta contém o novo `token` e o novo `refresh_token`; o app persiste os dois e repete a chamada original. Um refresh token inválido ou expirado exige novo login. O `PATCH /me/senha` também devolve um novo par de tokens após a troca obrigatória.
 
 Novo erro: `401 senha_temporaria_expirada`. Ele só aparece quando a senha digitada está certa, mas a temporária já expirou.
 

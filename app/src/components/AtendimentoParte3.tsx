@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
-import * as ImagePicker from 'expo-image-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import Botao from './Botao';
 import Card from './Card';
 import Campo from './Campo';
@@ -18,29 +16,10 @@ import { rascunhos } from '../api/armazenamentoRascunho';
 import { criarRascunho, corresponde, pertenceAoEscopo, type Rascunho } from '../api/rascunho-atendimento';
 import { Atendimento, Cliente, Pessoa, EditarAtendimento, Perfil, Produto, ProdutoAtendimento, Servico, diaDoAtendimento, dinheiro, horaLocal, mensagemErro, parte3Api, statusNome } from '../api/parte3';
 import { digitos, formatarCpf, formatarTelefone } from '../utils/formatacao';
+import { fotografarComprovante } from '../utils/fotografarComprovante';
 
 type Arquivo = { nome: string; tamanho: number; tipo: string; arquivo: Blob };
 const PRAZO_SELECAO_CLIENTE_MS = 5 * 60 * 1000;
-const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-function bytesDaBase64(base64: string) {
-  const conteudo = base64.replace(/=+$/, '');
-  const bytes = new Uint8Array(Math.floor(conteudo.length * 3 / 4));
-  let buffer = 0;
-  let bits = 0;
-  let indiceByte = 0;
-  for (const caractere of conteudo) {
-    const valor = BASE64.indexOf(caractere);
-    if (valor < 0) throw new Error('A câmera retornou uma imagem inválida.');
-    buffer = (buffer << 6) | valor;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes[indiceByte++] = (buffer >> bits) & 0xff;
-    }
-  }
-  return bytes.slice(0, indiceByte);
-}
 
 export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const { id, restaurar } = useLocalSearchParams<{ id?: string; restaurar?: string }>();
@@ -630,35 +609,9 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
     const versao = versaoTela.current;
     setErro('');
     try {
-      const permissao = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permissao.granted) {
-        setErro(permissao.canAskAgain
-          ? 'Permita o acesso à câmera para fotografar o comprovante.'
-          : 'O acesso à câmera está bloqueado. Habilite-o nas configurações do dispositivo.');
-        return;
-      }
-      const resultado = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85 });
-      if (resultado.canceled || !resultado.assets.length || versaoTela.current !== versao) return;
-      const foto = resultado.assets[0];
-      const contexto = ImageManipulator.manipulate(foto.uri, { maxWidth: 2048, maxHeight: 2048 });
-      try {
-        const imagem = await contexto.renderAsync();
-        try {
-          const jpeg = await imagem.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
-          if (versaoTela.current !== versao || encerramentoPendente.current) return;
-          if (!jpeg.base64) throw new Error('Não foi possível converter a foto para JPEG.');
-          const bytes = bytesDaBase64(jpeg.base64);
-          if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
-            throw new Error('A câmera não gerou um JPEG válido. Tente tirar a foto novamente.');
-          }
-          const arquivoJpeg = new Blob([bytes], { type: 'image/jpeg' });
-          await selecionarComprovante(jpeg.uri, `comprovante-${Date.now()}.jpg`, 'image/jpeg', arquivoJpeg.size, arquivoJpeg);
-        } finally {
-          imagem.release();
-        }
-      } finally {
-        contexto.release();
-      }
+      const foto = await fotografarComprovante();
+      if (!foto || versaoTela.current !== versao || encerramentoPendente.current) return;
+      await selecionarComprovante(foto.uri, foto.nome, 'image/jpeg', foto.arquivo.size, foto.arquivo);
     } catch (e) { if (versaoTela.current === versao) exibirErro(e, 'Não foi possível abrir a câmera'); }
   }
 

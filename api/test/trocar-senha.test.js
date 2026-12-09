@@ -45,7 +45,10 @@ function auth() {
     chamadas.push(['signIn', password === 'NovaSenha123' ? 'nova' : 'atual']);
     if (password === 'incorreta') return { error: { status: 400 } };
     if (falhar === 'nova' && password === 'NovaSenha123') return { error: { status: 503 } };
-    return { data: { user: { id: UID }, session: { access_token: password === 'NovaSenha123' ? novoToken : jwt('cccccccc-cccc-4ccc-8ccc-cccccccccccc') } } };
+    return { data: { user: { id: UID }, session: {
+      access_token: password === 'NovaSenha123' ? novoToken : jwt('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+      refresh_token: password === 'NovaSenha123' ? 'refresh-novo' : 'refresh-atual',
+    } } };
   } } };
 }
 const modulo = require.resolve('../src/supabase');
@@ -66,13 +69,13 @@ const req = (corpo = {}) => ({ usuario: { id: UID, perfil: 'parceiro', estabelec
   token: jwt('cccccccc-cccc-4ccc-8ccc-cccccccccccc'), body: { senha_atual: 'Atual123', nova_senha: 'NovaSenha123', ...corpo } });
 const resposta = () => ({ statusCode: 200, status(n) { this.statusCode = n; return this; }, json(body) { this.body = body; return this; } });
 
-test('troca confirma senha, revoga outras, conclui flags e devolve somente nova sessão', async () => {
+test('troca confirma senha, revoga outras, conclui flags e devolve a nova sessão', async () => {
   const res = resposta(); await criarTrocarSenha(banco, auth)(req(), res);
   assert.equal(res.statusCode, 200); assert.equal(res.body.token, novoToken);
   assert.equal(usuario.trocar_senha, false); assert.equal(usuario.senha_temporaria_expira_em, null);
   assert.deepEqual(chamadas.map(c => c[0]), ['signIn','signOut','bf_senha_bloquear','update','signIn','signOut','bf_senha_concluir']);
   assert.equal(chamadas[5][1], 'others');
-  assert.equal('refresh_token' in res.body, false);
+  assert.equal(res.body.refresh_token, 'refresh-novo');
 });
 test('senha atual incorreta não altera Auth, flags ou sessões existentes', async () => {
   const res = resposta(); await criarTrocarSenha(banco, auth)(req({ senha_atual: 'incorreta' }), res);

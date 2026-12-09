@@ -11,6 +11,7 @@ import { digitos, formatarCpf } from '../../utils/formatacao';
 type Barbearia = { id: string; nome: string; perfil: Perfil };
 type RespostaLogin = {
   token: string;
+  refresh_token: string;
   usuario: { id: string; nome_completo: string; perfil: Perfil };
   barbearias: Barbearia[];
   // true quando a pessoa entrou com a senha temporária gerada pelo dono.
@@ -66,7 +67,7 @@ export default function TelaLogin() {
   async function selecionarBarbearia(dados: RespostaLogin, barbearia: Barbearia) {
     try {
       setCarregando(true);
-      await guardarSessao(dados.token, barbearia.id, barbearia.perfil, dados.trocar_senha === true);
+      await guardarSessao(dados.token, barbearia.id, barbearia.perfil, dados.trocar_senha === true, dados.refresh_token);
       // Com senha temporária a API só libera /me até a senha nova ser criada.
       router.replace(dados.trocar_senha ? ROTA_NOVA_SENHA : rotaDoPerfil(barbearia.perfil));
     } catch {

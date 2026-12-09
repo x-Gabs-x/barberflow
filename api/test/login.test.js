@@ -82,6 +82,7 @@ test('login válido devolve JWT, usuário e vínculos ativos com perfil por barb
   assert.equal(r.res.statusCode, 200);
   assert.deepEqual(r.res.body, {
     token: TOKEN,
+    refresh_token: 'nao-retornar',
     usuario: { id: ID, nome_completo: usuario.nome_completo, perfil: 'dono' },
     barbearias: [
       { id: 'b1', nome: 'Barbearia Um', perfil: 'dono' },
@@ -89,7 +90,7 @@ test('login válido devolve JWT, usuário e vínculos ativos com perfil por barb
     ],
     trocar_senha: false,
   });
-  assert.equal(JSON.stringify(r.res.body).includes('nao-retornar'), false);
+  assert.equal(r.res.body.refresh_token, 'nao-retornar');
   assert.deepEqual(r.chamadasAuth, [{ email: usuario.email, password: 'SenhaTeste123' }]);
   assert.equal(r.numeroClientesCriados, 1);
   assert.notEqual(r.clienteIsolado, r.admin);
@@ -302,13 +303,19 @@ test('HTTP login real reutiliza Zod e schema rejeita corpo inválido', async (t)
   ]);
   const mockDb = mock.admin;
   const { criarClienteAuthIsolado } = require('../src/supabase-auth');
-  const clienteRealFalso = { auth: { signInWithPassword: async ({ email, password }) => ({
-    data: { user: { id: ID }, session: { access_token: TOKEN } }, error: null,
-  }) } };
+  const clienteRealFalso = { auth: {
+    signInWithPassword: async ({ email, password }) => ({
+      data: { user: { id: ID }, session: { access_token: TOKEN, refresh_token: 'refresh-teste' } }, error: null,
+    }),
+    refreshSession: async ({ refresh_token }) => ({
+      data: { user: { id: ID }, session: { access_token: `novo-${refresh_token}`, refresh_token: 'refresh-rotacionado' } }, error: null,
+    }),
+  } };
   const cacheFake = new Map();
   const caminhos = [
     require.resolve('../src/supabase'), require.resolve('../src/supabase-auth'),
-    require.resolve('../src/servicos/autenticar-login'), require.resolve('../src/rotas/auth'),
+    require.resolve('../src/servicos/autenticar-login'), require.resolve('../src/servicos/renovar-sessao'),
+    require.resolve('../src/rotas/auth'),
   ];
   for (const caminho of caminhos) cacheFake.set(caminho, require.cache[caminho]);
   let router;
@@ -347,6 +354,19 @@ test('HTTP login real reutiliza Zod e schema rejeita corpo inválido', async (t)
   assert.equal(validResponse.status, 200);
   const validBody = await validResponse.json();
   assert.equal(validBody.token, TOKEN);
+  assert.equal(validBody.refresh_token, 'refresh-teste');
   assert.equal(mock.chamadas[0].filtros.cpf, '52998224725');
   mock.conferir();
+
+  const refreshed = await fetch(`http://127.0.0.1:${server.address().port}/auth/refresh`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: 'refresh-teste' }),
+  });
+  assert.equal(refreshed.status, 200);
+  assert.deepEqual(await refreshed.json(), { token: 'novo-refresh-teste', refresh_token: 'refresh-rotacionado' });
+
+  const invalidRefresh = await fetch(`http://127.0.0.1:${server.address().port}/auth/refresh`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+  });
+  assert.equal(invalidRefresh.status, 400);
 });

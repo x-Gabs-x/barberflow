@@ -10,14 +10,17 @@ export const URL_API = enderecoDaApi();
 
 type Sessao = {
   token: string | null;
+  refreshToken: string | null;
   perfilDeTeste: string | null;
   barbearia: string | null;
 };
 
-const sessao: Sessao = { token: null, perfilDeTeste: null, barbearia: null };
+const sessao: Sessao = { token: null, refreshToken: null, perfilDeTeste: null, barbearia: null };
 let aoInvalidarSessao: (() => void) | null = null;
 let aoExigirTroca: (() => void) | null = null;
+let aoAtualizarSessao: ((anterior: string, token: string, refreshToken: string) => Promise<boolean>) | null = null;
 let versaoSessao = 0;
+let renovacaoPendente: { token: string; refreshToken: string; promessa: Promise<number | null> } | null = null;
 
 export function capturarSessaoAtual() {
   const versao = versaoSessao;
@@ -26,7 +29,13 @@ export function capturarSessaoAtual() {
 
 export function registrarTrocaObrigatoria(acao: (() => void) | null) { aoExigirTroca = acao; }
 
+export function registrarSessaoAtualizada(acao: typeof aoAtualizarSessao) { aoAtualizarSessao = acao; }
+
 export function definirSessao(novos: Partial<Sessao>) {
+  if (Object.prototype.hasOwnProperty.call(novos, 'token') && novos.token !== sessao.token &&
+    !Object.prototype.hasOwnProperty.call(novos, 'refreshToken')) {
+    sessao.refreshToken = null;
+  }
   ++versaoSessao;
   Object.assign(sessao, novos);
 }
@@ -59,25 +68,85 @@ export function errosPorCampo(erro: unknown): Record<string, string> {
   return resultado;
 }
 
+function renovarSessao(tokenAnterior: string, refreshTokenAnterior: string, versaoAnterior: number): Promise<number | null> {
+  if (renovacaoPendente?.token === tokenAnterior && renovacaoPendente.refreshToken === refreshTokenAnterior) {
+    return renovacaoPendente.promessa;
+  }
+  if (versaoAnterior !== versaoSessao || sessao.token !== tokenAnterior || sessao.refreshToken !== refreshTokenAnterior) {
+    return Promise.resolve(null);
+  }
+  const pendente = { token: tokenAnterior, refreshToken: refreshTokenAnterior, promessa: Promise.resolve(null) as Promise<number | null> };
+  pendente.promessa = (async () => {
+    const resposta = await fetch(`${URL_API}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: refreshTokenAnterior }),
+    });
+    const dados = await resposta.json().catch(() => null);
+    if (!resposta.ok) {
+      if ([400, 401].includes(resposta.status)) return null;
+      throw new ErroApi(resposta.status, dados?.erro ?? 'falha_renovacao',
+        dados?.mensagem ?? 'Não foi possível renovar a sessão. Tente novamente.');
+    }
+    if (typeof dados?.token !== 'string' || !dados.token ||
+      typeof dados?.refresh_token !== 'string' || !dados.refresh_token) {
+      throw new ErroApi(502, 'resposta_renovacao_invalida', 'A API retornou uma renovação de sessão inválida.');
+    }
+    if (versaoAnterior !== versaoSessao || sessao.token !== tokenAnterior ||
+      sessao.refreshToken !== refreshTokenAnterior) return null;
+    const atualizada = aoAtualizarSessao
+      ? await aoAtualizarSessao(tokenAnterior, dados.token, dados.refresh_token)
+      : (definirSessao({ token: dados.token, refreshToken: dados.refresh_token }), true);
+    return atualizada ? versaoSessao : null;
+  })();
+  renovacaoPendente = pendente;
+  return pendente.promessa.finally(() => {
+    if (renovacaoPendente === pendente) renovacaoPendente = null;
+  });
+}
+
+async function requisitar(caminho: string, opcoes: { method: string; headers: Record<string, string>; body?: BodyInit }) {
+  const tokenInicial = sessao.token;
+  const refreshInicial = sessao.refreshToken;
+  const versaoInicial = versaoSessao;
+  let tokenEnviado = tokenInicial;
+  let versaoResposta = versaoInicial;
+  const cabecalhos = (token: string | null) => {
+    const resultado = { ...opcoes.headers };
+    if (token) resultado.Authorization = `Bearer ${token}`;
+    if (sessao.perfilDeTeste) resultado['x-dev-perfil'] = sessao.perfilDeTeste;
+    if (sessao.barbearia) resultado['x-barbearia'] = sessao.barbearia;
+    return resultado;
+  };
+  const buscar = (token: string | null) => fetch(`${URL_API}${caminho}`, {
+    ...opcoes, headers: cabecalhos(token),
+  });
+  let resposta = await buscar(tokenInicial);
+  if (resposta.status === 401 && tokenInicial && refreshInicial && versaoInicial === versaoSessao) {
+    const versaoRenovada = await renovarSessao(tokenInicial, refreshInicial, versaoInicial);
+    if (versaoRenovada !== null && versaoRenovada === versaoSessao) {
+      tokenEnviado = sessao.token;
+      versaoResposta = versaoSessao;
+      resposta = await buscar(tokenEnviado);
+    }
+  }
+  return { resposta, tokenEnviado, vigente: () => versaoResposta === versaoSessao };
+}
+
 async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
   const cabecalhos: Record<string, string> = { 'Content-Type': 'application/json' };
-  const tokenEnviado = sessao.token;
-  const vigente = capturarSessaoAtual();
-  if (tokenEnviado) cabecalhos.Authorization = `Bearer ${tokenEnviado}`;
-  if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
-  if (sessao.barbearia) cabecalhos['x-barbearia'] = sessao.barbearia;
-
-  const resposta = await fetch(`${URL_API}${caminho}`, {
+  const requisicao = await requisitar(caminho, {
     method: metodo,
     headers: cabecalhos,
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   });
 
+  const { resposta, tokenEnviado, vigente } = requisicao;
   const dados = await resposta.json().catch(() => null);
   if (tokenEnviado && vigente() && resposta.status === 403 && dados?.erro === 'trocar_senha_obrigatoria') aoExigirTroca?.();
 
   if (!resposta.ok) {
-    if (tokenEnviado && vigente() &&
+    if (!caminho.startsWith('/auth/') && vigente() &&
       (resposta.status === 401 || (resposta.status === 403 && ['sem_vinculo', 'barbearia_invalida'].includes(dados?.erro)))) {
       aoInvalidarSessao?.();
     }
@@ -112,17 +181,13 @@ export async function enviarComprovante(id: string, arquivo: Blob, mime: string,
   }
   const cabecalhos: Record<string, string> = { 'Content-Type': mime };
   if (revisao) cabecalhos['x-atendimento-revisao'] = revisao;
-  const tokenEnviado = sessao.token;
-  const vigente = capturarSessaoAtual();
-  if (tokenEnviado) cabecalhos.Authorization = `Bearer ${tokenEnviado}`;
-  if (sessao.perfilDeTeste) cabecalhos['x-dev-perfil'] = sessao.perfilDeTeste;
-  if (sessao.barbearia) cabecalhos['x-barbearia'] = sessao.barbearia;
-  const resposta = await fetch(`${URL_API}/atendimentos/${encodeURIComponent(id)}/comprovante`, {
+  const requisicao = await requisitar(`/atendimentos/${encodeURIComponent(id)}/comprovante`, {
     method: 'POST', headers: cabecalhos, body: conteudo,
   });
+  const { resposta, tokenEnviado, vigente } = requisicao;
   const dados = await resposta.json().catch(() => null);
   if (tokenEnviado && vigente() && resposta.status === 403 && dados?.erro === 'trocar_senha_obrigatoria') aoExigirTroca?.();
-  if (tokenEnviado && vigente() &&
+  if (vigente() &&
     (resposta.status === 401 || (resposta.status === 403 && ['sem_vinculo', 'barbearia_invalida'].includes(dados?.erro)))) {
     aoInvalidarSessao?.();
   }

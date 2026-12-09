@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
+import { fotografarComprovante } from '../utils/fotografarComprovante';
 import Botao from './Botao';
 import Card from './Card';
 import Campo from './Campo';
@@ -137,6 +138,16 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
     } catch (e) { setErro(`Não foi possível selecionar o arquivo: ${mensagemErro(e)}`); }
   }
 
+  async function tirarFotoComprovante() {
+    setErro('');
+    try {
+      const foto = await fotografarComprovante();
+      if (!foto) return;
+      if (foto.arquivo.size > 6 * 1024 * 1024) { setErro('A foto deve ter até 6 MB.'); return; }
+      setArquivo({ nome: foto.nome, tipo: 'image/jpeg', arquivo: foto.arquivo });
+    } catch (e) { setErro(`Não foi possível abrir a câmera: ${mensagemErro(e)}`); }
+  }
+
   async function anexarArquivo() {
     if (!atual || !arquivo || executando) return;
     setExecutando(true);
@@ -239,6 +250,7 @@ export default function RecepcaoAtendimentos({ atendimentoInicial, dataInicial }
                       <PagamentoEditor linhas={linhasPagamento} onChange={setLinhasPagamento} total={a.valor_total} desabilitado={executando} />
                       <Text style={estilos.rotulo}>Comprovante de pagamento</Text>
                       <Text style={estilos.suave}>Envie um JPG, PNG ou PDF de até 6 MB, inclusive quando o barbeiro não tiver anexado o arquivo.</Text>
+                      <Botao titulo="Tirar foto do comprovante" variante="secundario" desabilitado={executando} onPress={tirarFotoComprovante} />
                       <Botao titulo="Selecionar comprovante" variante="secundario" desabilitado={executando} onPress={escolherArquivo} />
                       {arquivo ? <Text style={estilos.suave}>Selecionado: {arquivo.nome}</Text> : null}
                       {arquivo ? <Botao titulo={executando ? 'Enviando…' : 'Enviar comprovante'} desabilitado={executando} onPress={anexarArquivo} /> : null}

@@ -1,5 +1,5 @@
 export type Perfil = 'dono' | 'parceiro' | 'recepcao';
-export type SessaoPersistida = { token: string; barbearia: string; perfil: Perfil; trocarSenha: boolean };
+export type SessaoPersistida = { token: string; refreshToken?: string; barbearia: string; perfil: Perfil; trocarSenha: boolean };
 export type SessaoLida = Pick<SessaoPersistida, 'token' | 'barbearia'> & Partial<SessaoPersistida>;
 export type EstadoSessao = { situacao: 'carregando' | 'autenticada' | 'desconectada' | 'erro';
   perfil: Perfil | null; barbearia: string | null; trocarSenha: boolean; mensagem?: string };
@@ -29,6 +29,7 @@ export function criarGerenciadorSessao(d: Dependencias) {
   let geracao = 0;
   let fila: Promise<unknown> = Promise.resolve();
   let atual: SessaoPersistida | null = null;
+  let recuperacao: { versao: number; sessao: SessaoLida } | null = null;
   let limpezaPendente = false;
   function enfileirar<T>(acao: () => Promise<T>) {
     const resultado = fila.catch(() => undefined).then(acao);
@@ -55,12 +56,12 @@ export function criarGerenciadorSessao(d: Dependencias) {
     atual = sessao; d.definir(sessao);
     d.publicar({ situacao: 'autenticada', perfil: sessao.perfil, trocarSenha: sessao.trocarSenha, barbearia: sessao.barbearia });
   }
-  async function entrar(token: string, barbearia: string, perfil: Perfil, trocarSenha = false) {
+  async function entrar(token: string, barbearia: string, perfil: Perfil, trocarSenha = false, refreshToken?: string) {
     if (!token || !barbearia || !perfilValido(perfil)) throw new Error('Sessão inválida');
     const versao = ++geracao;
     limparMemoria();
     try {
-      await instalar({ token, barbearia, perfil, trocarSenha }, versao);
+      await instalar({ token, ...(refreshToken ? { refreshToken } : {}), barbearia, perfil, trocarSenha }, versao);
       if (versao === geracao) limpezaPendente = false;
     } catch (e) {
       if (versao === geracao) await sair().catch(() => undefined);
@@ -75,6 +76,8 @@ export function criarGerenciadorSessao(d: Dependencias) {
       const salva = await enfileirar(() => d.armazenamento.ler());
       if (versao !== geracao) return;
       if (!salva) { await sair(); return; }
+      const pendente = { versao, sessao: salva };
+      recuperacao = pendente;
       // Perfil/flag em disco não autorizam acesso: apenas /me pode validá-los.
       d.definir({ ...salva, perfil: salva.perfil ?? 'recepcao', trocarSenha: true });
       const usuario = await d.verificar();
@@ -83,7 +86,8 @@ export function criarGerenciadorSessao(d: Dependencias) {
         (usuario.estabelecimento_id && usuario.estabelecimento_id !== salva.barbearia)) {
         await sair(); return;
       }
-      await instalar({ token: salva.token, barbearia: salva.barbearia, perfil: usuario.perfil, trocarSenha: usuario.trocar_senha }, versao);
+      const sessaoAtualizada = pendente.sessao;
+      await instalar({ ...sessaoAtualizada, perfil: usuario.perfil, trocarSenha: usuario.trocar_senha }, versao);
     } catch (e) {
       if (versao !== geracao) return;
       const status = (e as { status?: number })?.status;
@@ -92,7 +96,21 @@ export function criarGerenciadorSessao(d: Dependencias) {
         limparMemoria();
         d.publicar({ ...desconectada, situacao: 'erro', mensagem: 'Não foi possível verificar a sessão. Confira a conexão e tente novamente.' });
       }
+    } finally {
+      if (recuperacao?.versao === versao) recuperacao = null;
     }
+  }
+  async function atualizarTokens(tokenAntigo: string, token: string, refreshToken: string) {
+    const versao = geracao;
+    const base = atual ?? (recuperacao?.versao === versao ? recuperacao.sessao : null);
+    if (!base || base.token !== tokenAntigo || !token || !refreshToken) return false;
+    const sessao: SessaoPersistida = { ...base, token, refreshToken,
+      perfil: base.perfil ?? 'recepcao', trocarSenha: base.trocarSenha === true };
+    if (atual === base) atual = sessao;
+    if (recuperacao?.versao === versao && recuperacao.sessao === base) recuperacao.sessao = sessao;
+    d.definir(sessao);
+    await enfileirar(async () => { if (versao === geracao) await d.armazenamento.salvar(sessao); });
+    return versao === geracao;
   }
   async function exigirTroca() {
     if (!atual) return;
@@ -103,5 +121,5 @@ export function criarGerenciadorSessao(d: Dependencias) {
     try { await enfileirar(async () => { if (versao === geracao) await d.armazenamento.salvar(sessao); }); }
     catch { /* bloqueio em memória permanece; /me revalida ao reabrir */ }
   }
-  return { entrar, sair, recuperar, exigirTroca, cancelar() { ++geracao; } };
+  return { entrar, sair, recuperar, atualizarTokens, exigirTroca, cancelar() { ++geracao; } };
 }

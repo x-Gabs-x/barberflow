@@ -45,7 +45,9 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
 
       const authUserId = autenticacao?.user?.id;
       const token = autenticacao?.session?.access_token;
-      if (!authUserId || authUserId !== usuario.id || typeof token !== 'string' || !token) {
+      const refreshToken = autenticacao?.session?.refresh_token;
+      if (!authUserId || authUserId !== usuario.id || typeof token !== 'string' || !token ||
+        typeof refreshToken !== 'string' || !refreshToken) {
         return credenciaisInvalidas(res);
       }
 
@@ -100,6 +102,7 @@ function criarAutenticarLogin(supabaseAdmin, criarAuthIsolado = criarClienteAuth
 
       return res.json({
         token,
+        refresh_token: refreshToken,
         usuario: {
           id: usuario.id,
           nome_completo: usuario.nome_completo,
