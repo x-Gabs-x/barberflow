@@ -6,14 +6,15 @@ O aplicativo tem versões Web e mobile. A experiência é voltada à equipe da b
 
 ## Funcionalidades
 
-- **Atendimentos:** dono e barbeiro registram cliente, serviços e produtos extras em uma única venda, com total calculado pela API. Os preços são gravados no atendimento, sem alterar vendas antigas quando o catálogo muda.
+- **Atendimentos:** dono e barbeiro registram cliente, serviços e produtos extras em uma única venda, com total calculado pela API. Na Web e em tablets, o novo atendimento abre em um modal; em celulares, mantém o fluxo atual. Os preços são gravados no atendimento, sem alterar vendas antigas quando o catálogo muda.
 - **Produtos e serviços:** o dono cadastra nomes, preços e situação ativa. Não há controle de estoque. Nomes de serviços e produtos não podem se repetir na mesma barbearia, ignorando maiúsculas/minúsculas e espaços no início ou no fim.
 - **Clientes:** busca e cadastro durante o atendimento. O dono pode anonimizar dados pessoais; os registros financeiros e atendimentos antigos são mantidos.
 - **Pagamento e comprovante:** suporta dinheiro, Pix, cartão e pagamentos divididos. Para dinheiro, informa-se o valor recebido e a API calcula o troco. No atendimento e na correção da recepção, é possível fotografar ou selecionar um comprovante JPG, PNG ou PDF.
 - **Agenda e horário:** exibe os atendimentos e respeita o horário de funcionamento ao iniciar um atendimento. No mobile do barbeiro, um atendimento sem cliente tem cinco minutos para a seleção; se o prazo vencer, a API verifica as condições antes de removê-lo.
 - **Escote e fechamento:** o dono configura o escote de serviços de cada profissional, inclusive o próprio; mudanças são registradas no histórico e valem para novos atendimentos. Para produtos, a parte do vendedor é fixa: 40% para parceiro e 50% quando o dono vende. O fechamento apresenta valores da barbearia e de cada profissional, formas de pagamento, troco e saldo em dinheiro.
 - **Equipe e acesso:** o dono aprova pedidos de entrada, gerencia a equipe e pode redefinir a senha de barbeiro ou recepção com uma senha temporária válida por 24 horas e troca obrigatória no próximo acesso.
-- **Sessão e rascunho:** a sessão e o rascunho do atendimento podem ser retomados após fechar ou recarregar o app. O access token é renovado pela API enquanto a sessão for válida. No mobile, as credenciais ficam no SecureStore; na Web, no armazenamento local do navegador.
+- **Notificações:** o usuário pode limpar as notificações, que são movidas para a lixeira e podem ser restauradas individualmente.
+- **Sessão e rascunho:** a sessão e o rascunho do atendimento podem ser retomados após fechar ou recarregar o app. O access token é renovado pela API enquanto a sessão for válida. Na Web, a sessão e os rascunhos usam `localStorage`; no mobile, as credenciais e os rascunhos ficam no SecureStore.
 
 ### Perfis de usuário
 

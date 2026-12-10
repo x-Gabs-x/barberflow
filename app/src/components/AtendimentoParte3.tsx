@@ -21,8 +21,12 @@ import { fotografarComprovante } from '../utils/fotografarComprovante';
 type Arquivo = { nome: string; tamanho: number; tipo: string; arquivo: Blob };
 const PRAZO_SELECAO_CLIENTE_MS = 5 * 60 * 1000;
 
-export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
-  const { id, restaurar } = useLocalSearchParams<{ id?: string; restaurar?: string }>();
+type Props = { perfil: Perfil; modalNovo?: boolean; aoFecharModal?: () => void };
+
+export default function AtendimentoParte3({ perfil, modalNovo = false, aoFecharModal }: Props) {
+  const parametros = useLocalSearchParams<{ id?: string; restaurar?: string }>();
+  const id = modalNovo ? undefined : parametros.id;
+  const restaurar = modalNovo ? undefined : parametros.restaurar;
   const router = useRouter();
   const [atendimento, setAtendimento] = useState<Atendimento | null>(null);
   const [servicos, setServicos] = useState<Servico[]>([]);
@@ -88,6 +92,13 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   const produtosAtivos = produtos.filter((p) => p.ativo && (demonstracao || idBancoValido(p.id)));
   const produtosIndisponiveis = produtosSelecionados.filter((p) => !produtosAtivos.some((c) => c.id === p.produto_id));
   const agendaRota = perfil === 'dono' ? '/dono/agenda' : '/parceiro/agenda';
+  const voltarParaAgenda = useCallback(() => {
+    if (aoFecharModal) {
+      aoFecharModal();
+      return;
+    }
+    router.replace(agendaRota);
+  }, [aoFecharModal, agendaRota, router]);
   const consultaCliente = buscaCliente.trim();
   const buscaAtual = resultadoBusca?.consulta === consultaCliente ? resultadoBusca : null;
   const buscandoClientes = consultaCliente.length >= 2 && !buscaAtual;
@@ -288,7 +299,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
             try { await rascunhos.remover(escopo, alvo); }
             catch { if (ativo) setErroRascunho('O atendimento expirou, mas não foi possível limpar o rascunho local.'); }
           }
-          if (ativo) router.replace(agendaRota);
+          if (ativo) voltarParaAgenda();
           return;
         }
 
@@ -301,7 +312,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
           return;
         }
         if (atual.status !== 'em_andamento') {
-          router.replace(agendaRota);
+          voltarParaAgenda();
           return;
         }
         tentarNovamente();
@@ -317,7 +328,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       ativo = false;
       if (temporizador) clearTimeout(temporizador);
     };
-  }, [agendaRota, atendimento, exibirErro, prazoEsgotado, router, tentativaExpiracaoPrazo]);
+  }, [atendimento, exibirErro, prazoEsgotado, router, tentativaExpiracaoPrazo, voltarParaAgenda]);
 
   // Sem debounce: preserva inclusive seleções ainda em trânsito. Não gravar antes
   // da decisão de recuperação nem durante a troca de atendimento/sessão.
@@ -652,6 +663,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
       // A agenda exibe o resultado consultado na API, sem parâmetros monetários na URL.
       preencher(encerrado);
       router.replace({ pathname: agendaRota, params: { data: diaDoAtendimento(encerrado), encerrado: encerrado.id } });
+      aoFecharModal?.();
     };
     try {
       if (arquivo) await enviarArquivo(atendimento.id);
@@ -739,14 +751,14 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
   return (
     <ScrollView style={estilos.tela} contentContainerStyle={estilos.pagina} keyboardShouldPersistTaps="handled">
       <View style={estilos.cabecalho}>
-        <Pressable accessibilityRole="button" disabled={salvando} onPress={() => router.replace(agendaRota)}><Text style={estilos.link}>‹ Voltar para agenda</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={salvando} onPress={voltarParaAgenda}><Text style={estilos.link}>‹ Voltar para agenda</Text></Pressable>
         <Text style={estilos.marca}>BARBERFLOW  /  ATENDIMENTOS</Text>
         <Text style={estilos.titulo}>{corrigindo ? 'Corrigir atendimento registrado' : bloqueado ? 'Resumo do atendimento' : atendimento ? 'Atendimento em andamento' : 'Novo atendimento'}</Text>
         <Text style={estilos.subtitulo}>Registre cliente, serviços, produtos, pagamento e comprovante em uma única ficha.</Text>
       </View>
       {demonstracao ? <Text style={estilos.demo}>AMBIENTE DE TESTE · Dados temporários, sem gravação real no Supabase.</Text> : null}
       {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
-      {requerLogin ? <Botao titulo="Ir para o login e continuar" onPress={() => router.replace('/acesso/login')} /> : null}
+      {requerLogin ? <Botao titulo="Ir para o login e continuar" onPress={() => { aoFecharModal?.(); router.replace('/acesso/login'); }} /> : null}
       {aviso ? <Text style={estilos.aviso}>{aviso}</Text> : null}
       {erroRascunho ? <Text accessibilityRole="alert" style={estilos.erro}>{erroRascunho}</Text> : null}
       {carregando ? <ActivityIndicator color={cores.cobalto} size="large" /> : null}
@@ -953,7 +965,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
                 {Platform.OS !== 'web' ? <Botao titulo="Tirar foto do comprovante" variante="secundario" onPress={tirarFotoComprovante} desabilitado={salvando} /> : null}
                 <Botao titulo={arquivo || atendimento.comprovante_anexado ? "Substituir comprovante" : "Selecionar comprovante"} variante="secundario" onPress={escolherArquivo} desabilitado={salvando} />
                 {arquivo ? <View style={estilos.grupo}><Text style={estilos.suave}>Selecionado: {arquivo.nome} ({Math.ceil(arquivo.tamanho / 1024)} KB)</Text><Botao titulo="Remover seleção" variante="secundario" desabilitado={salvando} onPress={() => setArquivo(null)} /></View> : null}
-                {bloqueado && arquivo ? <Botao titulo="Enviar comprovante" onPress={anexarDepois} desabilitado={salvando} /> : null}
+                {arquivo ? <Botao titulo="Enviar comprovante" onPress={anexarDepois} desabilitado={salvando} /> : null}
               </>
             ) : null}
             {corrigindo ? <Text style={estilos.suave}>Após salvar, confira se o comprovante corresponde ao novo total e substitua-o se necessário.</Text> : null}
@@ -964,7 +976,7 @@ export default function AtendimentoParte3({ perfil }: { perfil: Perfil }) {
               <Text style={estilos.secao}>Atendimento {statusNome(atendimento.status).toLowerCase()}</Text>
               <Text style={estilos.suave}>Total: {dinheiro(atendimento.valor_total)}. Repasse do profissional: {dinheiro(atendimento.valor_barbeiro)}. Barbearia: {dinheiro(atendimento.valor_barbearia)}.</Text>
               {registrado ? <Botao titulo="Corrigir atendimento" onPress={() => { setArquivo(null); setEditandoRegistrado(true); setErro(''); setAviso(''); }} desabilitado={salvando} /> : null}
-              <Botao titulo="Voltar para agenda" onPress={() => router.replace(agendaRota)} />
+              <Botao titulo="Voltar para agenda" onPress={voltarParaAgenda} />
             </Card>
           ) : corrigindo ? (
             <View style={estilos.acoes}>

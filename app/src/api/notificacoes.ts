@@ -17,6 +17,8 @@ export type PaginaNotificacoes = {
 };
 
 export const notificacoesApi = {
-  listar: (deslocamento = 0) => api.get<PaginaNotificacoes>(`/notificacoes?deslocamento=${deslocamento}`),
+  listar: (deslocamento = 0, lixeira = false) => api.get<PaginaNotificacoes>(`/notificacoes?deslocamento=${deslocamento}&lixeira=${lixeira}`),
+  moverParaLixeira: () => api.patch<{ movidas: number }>('/notificacoes/lixeira', {}),
+  restaurar: (id: string) => api.patch<{ id: string }>(`/notificacoes/${encodeURIComponent(id)}/restaurar`, {}),
   marcarLida: (id: string) => api.patch<{ id: string; lida_em: string }>(`/notificacoes/${encodeURIComponent(id)}/lida`, {}),
 };

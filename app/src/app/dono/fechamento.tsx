@@ -220,43 +220,41 @@ export default function Tela() {
             <Text style={estilos.suave}>{resumo.quantidade_atendimentos} atendimento(s) validados pela recepção ou pelo dono.</Text>
           </Card>
 
-          <View style={[estilos.quadroFechamento, layoutWeb && estilos.quadroFechamentoWeb]}>
-            <Card style={estilos.painelBarbearia}>
-              <Text style={estilos.secao}>Barbearia</Text>
-              <Text style={estilos.suave}>Composição total do dia</Text>
-              <View style={estilos.divisor} />
-              <View style={estilos.linha}><Text style={estilos.suave}>Serviços</Text><Text style={estilos.valor}>{dinheiro(resumo.total_servicos)}</Text></View>
-              <View style={estilos.linha}><Text style={estilos.suave}>Produtos</Text><Text style={estilos.valor}>{dinheiro(resumo.total_produtos)}</Text></View>
-              <View style={estilos.destaqueBarbearia}>
-                <Text style={estilos.suave}>Parte da barbearia</Text>
-                <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.total_barbearia)}</Text>
-              </View>
-            </Card>
-            <Card style={estilos.painelBarbeiros}>
-              <Text style={estilos.secao}>Distribuição por barbeiro</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View style={estilos.tabelaBarbeiros}>
-                  <View style={[estilos.linhaTabela, estilos.cabecalhoTabela]}>
-                    <Text style={[estilos.celulaNome, estilos.textoCabecalhoTabela]}>BARBEIRO</Text>
-                    <Text style={estilos.textoCabecalhoTabela}>SERVIÇOS</Text>
-                    <Text style={estilos.textoCabecalhoTabela}>PRODUTOS</Text>
-                    <Text style={estilos.textoCabecalhoTabela}>REPASSE</Text>
-                    <Text style={estilos.textoCabecalhoTabela}>BARBEARIA</Text>
-                  </View>
-                  {resumo.por_barbeiro.map((barbeiro) => (
-                    <View key={barbeiro.barbeiro_id} style={estilos.linhaTabela}>
-                      <Text style={[estilos.celulaNome, estilos.textoTabela]} numberOfLines={1}>{barbeiro.nome_completo}</Text>
-                      <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_servicos)}</Text>
-                      <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_produtos)}</Text>
-                      <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbeiro)}</Text>
-                      <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbearia)}</Text>
-                    </View>
-                  ))}
-                  {!resumo.por_barbeiro.length ? <Text style={estilos.suave}>Nenhum atendimento validado para este dia.</Text> : null}
+          <Card style={estilos.painelBarbearia}>
+            <Text style={estilos.secao}>Barbearia</Text>
+            <Text style={estilos.suave}>Composição total do dia</Text>
+            <View style={estilos.divisor} />
+            <View style={estilos.linha}><Text style={estilos.suave}>Serviços</Text><Text style={estilos.valor}>{dinheiro(resumo.total_servicos)}</Text></View>
+            <View style={estilos.linha}><Text style={estilos.suave}>Produtos</Text><Text style={estilos.valor}>{dinheiro(resumo.total_produtos)}</Text></View>
+            <View style={estilos.destaqueBarbearia}>
+              <Text style={estilos.suave}>Parte da barbearia</Text>
+              <Text style={estilos.valorFinanceiro}>{dinheiro(resumo.total_barbearia)}</Text>
+            </View>
+          </Card>
+          <Card style={estilos.painelDistribuicaoBarbeiros}>
+            <Text style={estilos.secao}>Distribuição por barbeiro ({resumo.por_barbeiro.length})</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator>
+              <View style={estilos.tabelaBarbeiros}>
+                <View style={[estilos.linhaTabela, estilos.cabecalhoTabela]}>
+                  <Text style={[estilos.textoCabecalhoTabela, estilos.celulaNome]}>BARBEIRO</Text>
+                  <Text style={estilos.textoCabecalhoTabela}>SERVIÇOS ACUMULADOS</Text>
+                  <Text style={estilos.textoCabecalhoTabela}>PRODUTOS VENDIDOS</Text>
+                  <Text style={estilos.textoCabecalhoTabela}>REPASSE AO BARBEIRO</Text>
+                  <Text style={estilos.textoCabecalhoTabela}>PARTE DA BARBEARIA</Text>
                 </View>
-              </ScrollView>
-            </Card>
-          </View>
+                {resumo.por_barbeiro.map((barbeiro) => (
+                  <View key={barbeiro.barbeiro_id} style={estilos.linhaTabela}>
+                    <Text style={[estilos.textoTabela, estilos.celulaNome]} numberOfLines={1}>{barbeiro.nome_completo}</Text>
+                    <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_servicos)}</Text>
+                    <Text style={estilos.textoTabela}>{dinheiro(barbeiro.valor_produtos)}</Text>
+                    <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbeiro)}</Text>
+                    <Text style={[estilos.textoTabela, estilos.valor]}>{dinheiro(barbeiro.valor_barbearia)}</Text>
+                  </View>
+                ))}
+                {!resumo.por_barbeiro.length ? <Text style={estilos.suave}>Nenhum atendimento validado para este dia.</Text> : null}
+              </View>
+            </ScrollView>
+          </Card>
 
           <View style={[estilos.quadroFechamento, layoutWeb && estilos.quadroFechamentoWeb]}>
             <Card style={estilos.painelCaixa}>
@@ -409,18 +407,18 @@ const estilos = StyleSheet.create({
   texto: { color: cores.marinho, fontSize: 14 },
   quadroFechamento: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 },
   quadroFechamentoWeb: { flexWrap: 'nowrap' },
-  painelBarbearia: { flex: 0.85, minWidth: 230 },
-  painelBarbeiros: { flex: 2.5, minWidth: 340 },
+  painelBarbearia: { width: '100%' },
+  painelDistribuicaoBarbeiros: { width: '100%' },
   painelCaixa: { flex: 1.2, minWidth: 270 },
   painelPagamentos: { flex: 1, minWidth: 250 },
   divisor: { height: 1, backgroundColor: cores.borda, marginVertical: 4 },
   destaqueBarbearia: { backgroundColor: '#EDF3FF', borderRadius: raio.campo, padding: 13, gap: 5, marginTop: 8 },
-  tabelaBarbeiros: { minWidth: 700 },
+  tabelaBarbeiros: { minWidth: 820 },
   linhaTabela: { flexDirection: 'row', alignItems: 'center', minHeight: 46, borderBottomWidth: 1, borderBottomColor: cores.borda },
   cabecalhoTabela: { minHeight: 38, borderBottomWidth: 1, borderBottomColor: cores.borda },
-  celulaNome: { width: 170, paddingRight: 12 },
-  textoCabecalhoTabela: { width: 132, color: cores.textoSuave, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
-  textoTabela: { width: 132, color: cores.marinho, fontSize: 13 },
+  celulaNome: { width: 180, paddingRight: 12, textAlign: 'left' },
+  textoCabecalhoTabela: { width: 160, color: cores.textoSuave, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  textoTabela: { width: 160, color: cores.marinho, fontSize: 13, textAlign: 'right' },
   item: { borderTopWidth: 1, borderTopColor: cores.borda, paddingTop: 14, marginTop: 14, gap: 8 },
   estado: { fontSize: 12, fontWeight: '700', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, overflow: 'hidden' },
   aberto: { backgroundColor: cores.avisoFundo, color: cores.aviso },

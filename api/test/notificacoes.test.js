@@ -18,6 +18,14 @@ test('notificações só podem ser consultadas e marcadas pela equipe autorizada
   assert.match(rota, /router\.use\(exigirPerfil\('dono', 'parceiro', 'recepcao'\)\)/);
   assert.match(rota, /router\.get\('\//);
   assert.ok(rota.includes("router.patch('/:id/lida'"));
+  assert.ok(rota.includes("router.patch('/lixeira'"));
+  assert.ok(rota.includes("router.patch('/:id/restaurar'"));
+});
+
+test('a lixeira de notificações usa uma coluna de exclusão reversível e indexada', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../sql/Fase 1/20261209_notificacoes_lixeira.sql'), 'utf8');
+  assert.match(sql, /add column if not exists excluida_em timestamptz/i);
+  assert.match(sql, /notificacao_atendimento_lixeira_idx/i);
 });
 
 test('notificações de encerramento chegam ao dono, à recepção e ao parceiro responsável', () => {

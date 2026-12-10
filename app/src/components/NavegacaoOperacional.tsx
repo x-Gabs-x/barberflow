@@ -1,6 +1,6 @@
 import { aoAnonimizarCliente } from '../api/clientes';
 import { ReactNode, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { Href, Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
@@ -11,6 +11,7 @@ import { dataLocal, MembroEquipe, mensagemErro } from '../api/parte3';
 import { cores, raio } from '../theme';
 import { rotaDoPerfil, useSessao } from '../context/SessaoContext';
 import { formatarTelefone } from '../utils/formatacao';
+import AtendimentoParte3 from './AtendimentoParte3';
 
 type Perfil = 'dono' | 'parceiro' | 'recepcao';
 type ResumoBarbearia = { nome: string; telefone: string | null; hora_abertura: string; hora_fechamento: string };
@@ -59,9 +60,10 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const router = useRouter();
   const pathname = usePathname();
   const { sair } = useSessao();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const layoutWeb = Platform.OS === 'web' && width >= 900;
+  const podeAbrirAtendimentoEmModal = Platform.OS === 'web' || width >= 768;
   const tamanhoRotuloAba = width < 400 ? 9 : 12;
   const alturaAbas = 64 + bottom + Math.ceil(16 * Math.max(0, fontScale - 1));
   const [revisaoClientes, setRevisaoClientes] = useState(0);
@@ -74,7 +76,12 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   const [temMais, setTemMais] = useState(false);
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState('');
+  const [avisoNotificacoes, setAvisoNotificacoes] = useState('');
+  const [operandoNotificacoes, setOperandoNotificacoes] = useState(false);
   const [sinoAberto, setSinoAberto] = useState(false);
+  const [lixeiraAberta, setLixeiraAberta] = useState(false);
+  const [revisaoNotificacoes, setRevisaoNotificacoes] = useState(0);
+  const [novoAtendimentoAberto, setNovoAtendimentoAberto] = useState(false);
   const [recentesFechadas, setRecentesFechadas] = useState<ReadonlySet<string>>(() => new Set());
   const [agora, setAgora] = useState(0);
   const [barbearia, setBarbearia] = useState<ResumoBarbearia | null>(null);
@@ -118,25 +125,32 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   useEffect(() => {
     let ativo = true;
     const atualizar = async () => {
-      const [resultadoPagina, resultadoPedidos] = await Promise.all([
+      const [resultadoPaginaAtiva, resultadoPedidos] = await Promise.all([
         notificacoesApi.listar().then((pagina) => ({ pagina })).catch((falha: unknown) => ({ falha })),
         perfil === 'dono' ? api.get<MembroEquipe[]>('/equipe/pedidos').then((pedidos) => ({ pedidos })).catch(() => null) : Promise.resolve(null),
       ]);
       if (!ativo) return;
-      if ('pagina' in resultadoPagina) {
-        const pagina = resultadoPagina.pagina;
-        setNotificacoes((anteriores) => {
-          if (!sinoAberto) return pagina.notificacoes;
-          const ids = new Set(pagina.notificacoes.map((n) => n.id));
-          return [...pagina.notificacoes, ...anteriores.filter((n) => !ids.has(n.id))];
-        });
-        setNaoLidas(pagina.nao_lidas);
-        if (!sinoAberto) {
-          setDeslocamento(pagina.notificacoes.length);
-          setTemMais(pagina.tem_mais);
-        }
-        setErro('');
-      } else setErro(mensagemErro(resultadoPagina.falha));
+      if ('pagina' in resultadoPaginaAtiva) {
+        const resultadoLixeira = lixeiraAberta
+          ? await notificacoesApi.listar(0, true).then((pagina) => ({ pagina })).catch((falha: unknown) => ({ falha }))
+          : null;
+        if (!ativo) return;
+        const resultadoPagina = lixeiraAberta ? resultadoLixeira! : { pagina: resultadoPaginaAtiva.pagina };
+        if ('pagina' in resultadoPagina) {
+          const pagina = resultadoPagina.pagina;
+          setNotificacoes((anteriores) => {
+            if (!sinoAberto || lixeiraAberta) return pagina.notificacoes;
+            const ids = new Set(pagina.notificacoes.map((n) => n.id));
+            return [...pagina.notificacoes, ...anteriores.filter((n) => !ids.has(n.id))];
+          });
+          setNaoLidas(resultadoPaginaAtiva.pagina.nao_lidas);
+          if (!sinoAberto || lixeiraAberta) {
+            setDeslocamento(pagina.notificacoes.length);
+            setTemMais(pagina.tem_mais);
+          }
+          setErro('');
+        } else setErro(mensagemErro(resultadoPagina.falha));
+      } else setErro(mensagemErro(resultadoPaginaAtiva.falha));
       if (resultadoPedidos && 'pedidos' in resultadoPedidos) setPedidosEquipe(resultadoPedidos.pedidos);
       setAgora(Date.now());
     };
@@ -146,7 +160,7 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
       ativo = false;
       clearInterval(intervalo);
     };
-  }, [sinoAberto, pathname, perfil, revisaoClientes]);
+  }, [sinoAberto, lixeiraAberta, pathname, perfil, revisaoClientes, revisaoNotificacoes]);
 
   useEffect(() => {
     const proximaExpiracao = notificacoes
@@ -171,7 +185,50 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   }
 
   function novoAtendimento() {
+    if (podeAbrirAtendimentoEmModal) {
+      setNovoAtendimentoAberto(true);
+      return;
+    }
     router.navigate(perfil === 'dono' ? '/dono/novo' : '/parceiro/novo');
+  }
+
+  async function limparNotificacoes() {
+    if (operandoNotificacoes || lixeiraAberta) return;
+    setOperandoNotificacoes(true);
+    setErro('');
+    setAvisoNotificacoes('');
+    try {
+      const resultado = await notificacoesApi.moverParaLixeira();
+      setNotificacoes([]);
+      setNaoLidas(0);
+      setDeslocamento(0);
+      setTemMais(false);
+      setAvisoNotificacoes(resultado.movidas
+        ? `${resultado.movidas} notificação(ões) movida(s) para a lixeira.`
+        : 'Não há notificações para limpar.');
+      setLixeiraAberta(true);
+    } catch (falha) {
+      setErro(mensagemErro(falha));
+    } finally {
+      setOperandoNotificacoes(false);
+    }
+  }
+
+  async function restaurarNotificacao(id: string) {
+    if (operandoNotificacoes) return;
+    setOperandoNotificacoes(true);
+    setErro('');
+    setAvisoNotificacoes('');
+    try {
+      await notificacoesApi.restaurar(id);
+      setNotificacoes((anteriores) => anteriores.filter((item) => item.id !== id));
+      setRevisaoNotificacoes((atual) => atual + 1);
+      setAvisoNotificacoes('Notificação restaurada.');
+    } catch (falha) {
+      setErro(mensagemErro(falha));
+    } finally {
+      setOperandoNotificacoes(false);
+    }
   }
 
   async function encerrarSessao() {
@@ -228,14 +285,14 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
     if (!temMais || carregandoMais) return;
     setCarregandoMais(true);
     try {
-      const pagina = await notificacoesApi.listar(deslocamento);
+      const pagina = await notificacoesApi.listar(deslocamento, lixeiraAberta);
       setNotificacoes((anteriores) => {
         const ids = new Set(anteriores.map((n) => n.id));
         return [...anteriores, ...pagina.notificacoes.filter((n) => !ids.has(n.id))];
       });
       setDeslocamento((atual) => atual + pagina.notificacoes.length);
       setTemMais(pagina.tem_mais);
-      setNaoLidas(pagina.nao_lidas);
+      if (!lixeiraAberta) setNaoLidas(pagina.nao_lidas);
       setErro('');
     } catch (e) {
       setErro(mensagemErro(e));
@@ -245,6 +302,27 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
   }
 
   function itemNotificacao(notificacao: NotificacaoAtendimento) {
+    if (lixeiraAberta) {
+      return (
+        <View key={notificacao.id} style={estilos.notificacao}>
+          <View style={estilos.notificacaoCabecalho}>
+            <Text style={estilos.notificacaoTitulo}>{notificacao.titulo}</Text>
+            <Text style={estilos.notificacaoData}>{dataHoraNotificacao(notificacao.criado_em)}</Text>
+          </View>
+          <Text style={estilos.suave}>{notificacao.mensagem}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Restaurar notificação: ${notificacao.titulo}`}
+            disabled={operandoNotificacoes}
+            onPress={() => { void restaurarNotificacao(notificacao.id); }}
+            style={estilos.acaoNotificacao}
+          >
+            <SymbolView name={{ ios: 'arrow.uturn.backward', android: 'restore', web: 'restore' }} size={15} tintColor={cores.cobalto} aria-hidden />
+            <Text style={estilos.link}>Restaurar</Text>
+          </Pressable>
+        </View>
+      );
+    }
     return (
       <Pressable
         key={notificacao.id}
@@ -448,10 +526,20 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           {sinoAberto ? (
             <View style={estilos.painelNotificacoes}>
               <View style={estilos.linha}>
-                <Text style={estilos.secao}>Notificações</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Fechar notificações" onPress={() => setSinoAberto(false)}>
-                  <Text style={estilos.fecharPainel}>×</Text>
-                </Pressable>
+                <Text style={estilos.secao}>{lixeiraAberta ? 'Lixeira de notificações' : 'Notificações'}</Text>
+                <View style={estilos.acoesNotificacoes}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={lixeiraAberta ? 'Voltar para notificações' : 'Abrir notificações excluídas'}
+                    onPress={() => { setLixeiraAberta((aberta) => !aberta); setDeslocamento(0); setTemMais(false); setAvisoNotificacoes(''); }}
+                    style={estilos.iconeLixeiraNotificacoes}
+                  >
+                    <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} size={17} tintColor={lixeiraAberta ? cores.erro : cores.marinho} aria-hidden />
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Fechar notificações" onPress={() => setSinoAberto(false)}>
+                    <Text style={estilos.fecharPainel}>×</Text>
+                  </Pressable>
+                </View>
               </View>
               <View style={estilos.abasNotificacoes}>
                 <Pressable accessibilityRole="tab" accessibilityState={{ selected: secaoNotificacoes === 'atendimentos' }} onPress={() => setSecaoNotificacoes('atendimentos')} style={[estilos.abaNotificacao, secaoNotificacoes === 'atendimentos' && estilos.abaNotificacaoAtiva]}>
@@ -463,9 +551,23 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
               </View>
               {secaoNotificacoes === 'atendimentos' ? (
                 <>
+                  <View style={estilos.acoesNotificacoes}>
+                    {!lixeiraAberta ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Limpar notificações e movê-las para a lixeira"
+                        disabled={operandoNotificacoes}
+                        onPress={() => { void limparNotificacoes(); }}
+                        style={estilos.botaoLimparNotificacoes}
+                      >
+                        <Text style={estilos.textoLimparNotificacoes}>{operandoNotificacoes ? 'Movendo…' : 'Limpar notificações'}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  {avisoNotificacoes ? <Text accessibilityRole="status" style={estilos.avisoNotificacoes}>{avisoNotificacoes}</Text> : null}
                   <Text style={estilos.suave}>{naoLidas} não lidas</Text>
                   {erro ? <Text accessibilityRole="alert" style={estilos.erro}>{erro}</Text> : null}
-                  {!erro && !notificacoes.length ? <Text style={estilos.suave}>Nenhuma notificação.</Text> : null}
+                  {!erro && !notificacoes.length ? <Text style={estilos.suave}>{lixeiraAberta ? 'A lixeira está vazia.' : 'Nenhuma notificação.'}</Text> : null}
                   <ScrollView style={estilos.listaNotificacoes} nestedScrollEnabled>{notificacoes.map(itemNotificacao)}</ScrollView>
                   {temMais ? (
                     <Pressable accessibilityRole="button" disabled={carregandoMais} onPress={carregarMais}>
@@ -506,6 +608,36 @@ function NavegacaoAutenticada({ perfil, children }: { perfil: Perfil; children: 
           )}
         </View>
       ) : null}
+      <Modal
+        visible={novoAtendimentoAberto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNovoAtendimentoAberto(false)}
+      >
+        <View style={estilos.fundoModalAtendimento}>
+          <View style={[estilos.modalAtendimento, { width: Math.min(width - 32, 1040), height: Math.min(height - 32, 900) }]}>
+            <View style={estilos.cabecalhoModalAtendimento}>
+              <Text style={estilos.tituloModalAtendimento}>Novo atendimento</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Fechar novo atendimento"
+                onPress={() => setNovoAtendimentoAberto(false)}
+                style={estilos.fecharModalAtendimento}
+              >
+                <Text style={estilos.textoFecharModalAtendimento}>×</Text>
+              </Pressable>
+            </View>
+            {novoAtendimentoAberto && perfil !== 'recepcao' ? (
+              <AtendimentoParte3
+                key={`${perfil}-novo-modal`}
+                perfil={perfil}
+                modalNovo
+                aoFecharModal={() => setNovoAtendimentoAberto(false)}
+              />
+            ) : null}
+          </View>
+        </View>
+      </Modal>
       </View>
     </View>
   );
@@ -566,6 +698,12 @@ const estilos = StyleSheet.create({
   sinoFallback: { fontSize: 22, color: cores.branco },
   sinoContador: { position: 'absolute', top: -5, right: -7, minWidth: 20, height: 20, paddingHorizontal: 4, borderRadius: 10, backgroundColor: cores.erro, alignItems: 'center', justifyContent: 'center' },
   sinoContadorTexto: { color: cores.branco, fontSize: 11, fontWeight: '800' },
+  acoesNotificacoes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  iconeLixeiraNotificacoes: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#EEF2F7' },
+  botaoLimparNotificacoes: { minHeight: 34, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: '#FCE8E8' },
+  textoLimparNotificacoes: { color: cores.erro, fontSize: 11, fontWeight: '700' },
+  avisoNotificacoes: { color: '#146C43', backgroundColor: '#E8F7EF', padding: 9, borderRadius: 8, fontSize: 12 },
+  acaoNotificacao: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30, paddingHorizontal: 9, borderRadius: 8, backgroundColor: '#EEF2F7' },
   abasNotificacoes: { flexDirection: 'row', backgroundColor: '#EEF2F7', borderRadius: 10, padding: 3, gap: 3, marginTop: 8 },
   abaNotificacao: { flex: 1, minHeight: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 8 },
   abaNotificacaoAtiva: { backgroundColor: cores.branco, shadowColor: cores.marinho, shadowOpacity: 0.1, shadowRadius: 4, elevation: 1 },
@@ -589,4 +727,10 @@ const estilos = StyleSheet.create({
   notificacaoCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' },
   notificacaoTitulo: { color: cores.marinho, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   notificacaoData: { color: cores.textoSuave, fontSize: 11 },
+  fundoModalAtendimento: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: 'rgba(4,8,15,0.68)' },
+  modalAtendimento: { maxWidth: 1040, overflow: 'hidden', borderRadius: 18, backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda, elevation: 18 },
+  cabecalhoModalAtendimento: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: cores.borda, backgroundColor: cores.branco },
+  tituloModalAtendimento: { color: cores.marinho, fontSize: 17, fontWeight: '800' },
+  fecharModalAtendimento: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#EEF2F7' },
+  textoFecharModalAtendimento: { color: cores.marinho, fontSize: 25, lineHeight: 29 },
 });
